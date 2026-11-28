@@ -990,3 +990,130 @@
 .piece {
   min-height: 0;
 }
+
+/* ═════════ v9 · Escala de escritorio: se presenta compartiendo pantalla ═════════ */
+.sec {
+  padding: clamp(80px, 8.5vw, 140px) 0;
+}
+.secHead {
+  margin-bottom: clamp(40px, 4.5vw, 72px);
+}
+@media (min-width: 1500px) {
+  :root {
+    --wrap: 1380px;
+  }
+  body {
+    font-size: 18px;
+  }
+  .lead {
+    font-size: 22px;
+  }
+  .tag {
+    font-size: 16px;
+  }
+  .bar nav a {
+    font-size: 15px;
+  }
+  .piece h3,
+  .scr h3 {
+    font-size: 26px;
+  }
+  .piece p,
+  .scr p,
+  .motor p,
+  .stdItem p,
+  .test p,
+  .adjust p,
+  .facts p,
+  .liveTxt p,
+  .methodGrid p,
+  .delta p {
+    font-size: 17px;
+  }
+  .motor h4,
+  .stdItem h4,
+  .test h4,
+  .adjust h4,
+  .facts h4,
+  .liveTxt h4,
+  .methodGrid h4 {
+    font-size: 20px;
+  }
+  .mini {
+    height: 132px;
+  }
+  .scrViz {
+    height: 172px;
+  }
+  .test .viz {
+    height: 160px;
+  }
+  .node h4 {
+    font-size: 20px;
+  }
+  .node p,
+  .node--qt li {
+    font-size: 16.5px;
+  }
+  .slot b {
+    font-size: 17px;
+  }
+  .slot small {
+    font-size: 14.5px;
+  }
+  .tr {
+    font-size: 13px;
+  }
+  .rows > div {
+    font-size: 16.5px;
+  }
+  .ticketHead b {
+    font-size: 19px;
+  }
+  .quote {
+    font-size: clamp(26px, 2.2vw, 36px);
+  }
+  .seg button {
+    font-size: 14.5px;
+  }
+  .ctl > span {
+    font-size: 14px;
+  }
+  .sbHead h4 {
+    font-size: 20px;
+  }
+  .round small,
+  .round .win {
+    font-size: 13px;
+  }
+  .ohSide span,
+  .ohLog .ent {
+    font-size: 14px;
+  }
+  .todo li {
+    font-size: 18px;
+  }
+  .okList div {
+    font-size: 16px;
+  }
+  .stageLegend {
+    font-size: 14.5px;
+  }
+}
+@media (min-width: 1800px) {
+  :root {
+    --wrap: 1560px;
+  }
+  .scrViz {
+    height: 196px;
+  }
+  .mini {
+    height: 146px;
+  }
+  .hero h1 {
+    font-size: 108px;
+  }
+  .lead {
+    font-size: 24px;
+  }
+}

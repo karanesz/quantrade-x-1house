@@ -776,7 +776,29 @@
     });
   }
 
+  /* Presentar con el teclado: flechas, Av Pág / Re Pág y espacio saltan de sección en sección */
+  function slides() {
+    const secs = $$("main > section");
+    const top = (el) => el.getBoundingClientRect().top + scrollY;
+    addEventListener("keydown", (e) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const tag = document.activeElement ? document.activeElement.tagName : "";
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag)) return;
+      const back = e.key === "ArrowUp" || e.key === "PageUp" || (e.key === " " && e.shiftKey);
+      const fwd = !back && (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ");
+      if (!fwd && !back) return;
+      e.preventDefault();
+      const y = scrollY;
+      let target = null;
+      if (fwd) target = secs.find((el) => top(el) > y + 12);
+      else target = secs.slice().reverse().find((el) => top(el) < y - 12);
+      const dest = target ? top(target) : fwd ? document.documentElement.scrollHeight : 0;
+      scrollTo({ top: Math.max(0, dest), behavior: reduced ? "auto" : "smooth" });
+    });
+  }
+
   splitHeads();
+  slides();
   scripts();
   const player = $("#liveCanvas");
   if (player) runTerminal(player, market({ seed: 1015, price: 21640, vol: 0.0007, tick: 0.25, n: 64 }), { accent: C.blue2, fmt: fmtP(2), levels: true, labels: true }, 170);
