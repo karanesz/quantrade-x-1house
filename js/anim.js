@@ -819,89 +819,97 @@
   const fmtEU = (dec) => (v) => v.toLocaleString("de-DE", { minimumFractionDigits: dec, maximumFractionDigits: dec });
 
   function tvScene(cv, cfg) {
-    const r = rng(cfg.seed);
-    const round = (v) => Math.round(v / cfg.tick) * cfg.tick;
-    // 1) precio a partir de tramos: [velas, movimiento, ¿operación al final del tramo?]
-    const bars = [];
-    const tradeAt = [];
-    const segs = [];
-    const zonesAt = [];
-    const events = [];
-    let p = cfg.start;
-    cfg.path.forEach(([n, move, mark, tag]) => {
-      const from = bars.length;
-      for (let i = 0; i < n; i++) {
-        const o = p;
-        let h = o;
-        let l = o;
-        for (let t = 0; t < 8; t++) {
-          p += move / n / 8 + (r() - 0.5) * cfg.noise;
-          h = Math.max(h, p);
-          l = Math.min(l, p);
-        }
-        h += r() * cfg.noise * 0.6;
-        l -= r() * cfg.noise * 0.6;
-        bars.push({ o: round(o), h: round(h), l: round(l), c: round(p) });
-      }
-      const to = bars.length - 1;
-      if (tag) segs.push({ from, to, tag });
-      if (tag && tag.startsWith("news:")) events.push({ i: from, txt: tag.slice(5) });
-      String(mark || "")
-        .split(" ")
-        .filter(Boolean)
-        .forEach((tok) => {
-          if (tok.startsWith("zone:")) zonesAt.push({ i: to, kind: tok.slice(5) });
-          else {
-            const [sd, res] = tok.includes(":") ? tok.split(":") : [cfg.side === "buy" ? "b" : "s", tok];
-            tradeAt.push({ i: to, win: res === "win", dir: sd === "b" ? 1 : -1 });
+    let r, round, bars, tradeAt, segs, zonesAt, events, trades, band, slowMA, zones, N, fmt;
+    const variants = cfg.variants || [null];
+    let vi = 0;
+    const build = () => {
+      const v = variants[vi % variants.length];
+      if (v) Object.assign(cfg, v);
+      r = rng(cfg.seed);
+      round = (v) => Math.round(v / cfg.tick) * cfg.tick;
+      // 1) precio a partir de tramos: [velas, movimiento, ¿operación al final del tramo?]
+      bars = [];
+      tradeAt = [];
+      segs = [];
+      zonesAt = [];
+      events = [];
+      let p = cfg.start;
+      cfg.path.forEach(([n, move, mark, tag]) => {
+        const from = bars.length;
+        for (let i = 0; i < n; i++) {
+          const o = p;
+          let h = o;
+          let l = o;
+          for (let t = 0; t < 8; t++) {
+            p += (move * (cfg.pathScale || 1)) / n / 8 + (r() - 0.5) * cfg.noise;
+            h = Math.max(h, p);
+            l = Math.min(l, p);
           }
-        });
-    });
-    // 2) operaciones 1:1 que se cumplen dentro de las velas siguientes
-    const trades = tradeAt.map(({ i, win, dir }) => {
-      const entry = bars[i].c;
-      const ahead = bars.slice(i + 1, i + 16);
-      let R;
-      if (win) {
-        const best = dir < 0 ? entry - Math.min(...ahead.map((b) => b.l)) : Math.max(...ahead.map((b) => b.h)) - entry;
-        R = best * 0.82;
-      } else {
-        const worst = dir < 0 ? Math.max(...ahead.map((b) => b.h)) - entry : entry - Math.min(...ahead.map((b) => b.l));
-        R = worst * 0.82;
-      }
-      R = Math.max(cfg.tick * 8, round(R));
-      const stop = entry - dir * R;
-      const target = entry + dir * R;
-      let end = i + 15;
-      for (let j = i + 1; j < Math.min(bars.length, i + 16); j++) {
-        const b = bars[j];
-        const hitT = dir < 0 ? b.l <= target : b.h >= target;
-        const hitS = dir < 0 ? b.h >= stop : b.l <= stop;
-        if (hitT || hitS) {
-          end = j;
-          break;
+          h += r() * cfg.noise * 0.6;
+          l -= r() * cfg.noise * 0.6;
+          bars.push({ o: round(o), h: round(h), l: round(l), c: round(p) });
         }
-      }
-      return { i, entry, stop, target, end, win, dir };
-    });
-    const band = cfg.zoneBand || cfg.tick * 20;
-    const slowMA = [];
-    if (cfg.dottedMA) {
-      let sum = 0;
-      bars.forEach((b, i) => {
-        sum += b.c;
-        if (i >= cfg.dottedMA) sum -= bars[i - cfg.dottedMA].c;
-        slowMA.push(sum / Math.min(i + 1, cfg.dottedMA) - (cfg.maOffset || 0));
+        const to = bars.length - 1;
+        if (tag) String(tag).split("|").forEach((tg) => segs.push({ from, to, tag: tg }));
+        if (tag && tag.startsWith("news:")) events.push({ i: from, txt: tag.slice(5) });
+        String(mark || "")
+          .split(" ")
+          .filter(Boolean)
+          .forEach((tok) => {
+            if (tok.startsWith("zone:")) zonesAt.push({ i: to, kind: tok.slice(5) });
+            else {
+              const [sd, res] = tok.includes(":") ? tok.split(":") : [cfg.side === "buy" ? "b" : "s", tok];
+              tradeAt.push({ i: to, win: res === "win", dir: sd === "b" ? 1 : -1 });
+            }
+          });
       });
-    }
-    const zones = zonesAt.map(({ i, kind }) =>
-      kind === "supply" ? { i, kind, top: bars[i].h + band * 0.15, bot: bars[i].h - band } : { i, kind, top: bars[i].l + band, bot: bars[i].l - band * 0.15 },
-    );
-    const N = bars.length;
+      // 2) operaciones 1:1 que se cumplen dentro de las velas siguientes
+      trades = tradeAt.map(({ i, win, dir }) => {
+        const entry = bars[i].c;
+        const ahead = bars.slice(i + 1, i + 16);
+        let R;
+        if (win) {
+          const best = dir < 0 ? entry - Math.min(...ahead.map((b) => b.l)) : Math.max(...ahead.map((b) => b.h)) - entry;
+          R = cfg.scaling ? (best / 3) * 0.92 : best * 0.82;
+        } else {
+          const worst = dir < 0 ? Math.max(...ahead.map((b) => b.h)) - entry : entry - Math.min(...ahead.map((b) => b.l));
+          R = worst * 0.82;
+        }
+        R = Math.max(cfg.tick * 8, round(R));
+        const stop = entry - dir * R;
+        const target = entry + dir * R * (cfg.scaling ? 3 : 1);
+        let end = i + 15;
+        for (let j = i + 1; j < Math.min(bars.length, i + 16); j++) {
+          const b = bars[j];
+          const hitT = dir < 0 ? b.l <= target : b.h >= target;
+          const hitS = dir < 0 ? b.h >= stop : b.l <= stop;
+          if (hitT || hitS) {
+            end = j;
+            break;
+          }
+        }
+        return { i, entry, stop, target, end, win, dir, R };
+      });
+      band = cfg.zoneBand || cfg.tick * 20;
+      slowMA = [];
+      if (cfg.dottedMA) {
+        let sum = 0;
+        bars.forEach((b, i) => {
+          sum += b.c;
+          if (i >= cfg.dottedMA) sum -= bars[i - cfg.dottedMA].c;
+          slowMA.push(sum / Math.min(i + 1, cfg.dottedMA) - (cfg.maOffset || 0));
+        });
+      }
+      zones = zonesAt.map(({ i, kind }) =>
+        kind === "supply" ? { i, kind, top: bars[i].h + band * 0.15, bot: bars[i].h - band } : { i, kind, top: bars[i].l + band, bot: bars[i].l - band * 0.15 },
+      );
+      N = bars.length;
+      fmt = fmtEU(cfg.dec);
+    };
+    build();
     const VIEW = cfg.view || 60;
     const AHEAD = 14;
     const cam = { start: null, lo: null, hi: null };
-    const fmt = fmtEU(cfg.dec);
     const START = cfg.revealFrom;
 
     // 3) máquina de estados del video
@@ -915,6 +923,10 @@
       st.boxes = [];
       st.load = 0;
       st.toast = null;
+      if (variants.length > 1) {
+        vi++;
+        build();
+      }
       st.fx = null;
       st.fy = null;
       st.z = 1;
@@ -1014,7 +1026,8 @@
       lo = cam.lo;
       hi = cam.hi;
       const X = (i) => (i - cam.start) * cw + cw / 2;
-      const Y = (v) => 6 + (1 - (v - lo) / (hi - lo)) * (plotH - 12);
+      const topPad = w > 330 ? 92 : 48;
+      const Y = (v) => topPad + (1 - (v - lo) / (hi - lo)) * (plotH - topPad - 8);
 
       // cámara: zoom suave que sigue la vela que se está leyendo
       const ZMAX = 1.15;
@@ -1026,7 +1039,7 @@
       st.fy = st.fy === null ? headY : lerp(st.fy, headY, 0.08);
       const k = (st.z - 1) / (ZMAX - 1);
       const sx = lerp(st.fx, plotW * 0.62, k);
-      const sy = lerp(st.fy, plotH * 0.5, k);
+      const sy = lerp(st.fy, (plotH + topPad) * 0.5, k);
 
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, w, h);
@@ -1067,7 +1080,8 @@
       // sesiones: caja de Asia y apertura de Londres
       segs.forEach((sg) => {
         if (sg.from > st.idx) return;
-        if (sg.tag === "asia") {
+        if (sg.tag === "asia" || sg.tag.startsWith("box:")) {
+          const boxLbl = sg.tag === "asia" ? "Asia" : sg.tag.slice(4);
           const to = Math.min(sg.to, st.idx);
           const part = bars.slice(sg.from, to + 1);
           const bh = Math.max(...part.map((b) => b.h));
@@ -1092,9 +1106,10 @@
           ctx.fillStyle = "#2962ff";
           ctx.font = fnt(10);
           ctx.textAlign = "left";
-          ctx.fillText("Asia", x0 + 3 / st.z, Y(bh) - 4 / st.z);
+          ctx.fillText(boxLbl, x0 + 3 / st.z, Y(bh) - 4 / st.z);
         }
-        if (sg.tag === "london") {
+        if (sg.tag === "london" || sg.tag.startsWith("line:")) {
+          const lineLbl = sg.tag === "london" ? "Londres" : sg.tag.slice(5);
           const x = X(sg.from) - cw / 2;
           ctx.strokeStyle = "#787b86";
           ctx.lineWidth = 1 / st.z;
@@ -1105,7 +1120,7 @@
           ctx.fillStyle = "#131722";
           ctx.font = fnt(10);
           ctx.textAlign = "left";
-          ctx.fillText("Londres", x + 4 / st.z, Y(lo) - 8 / st.z);
+          ctx.fillText(lineLbl, x + 4 / st.z, Y(lo) - 8 / st.z);
         }
       });
       // noticias: línea de evento e icono abajo
@@ -1185,6 +1200,28 @@
         ctx.fillRect(x0, Math.min(yE, Y(t.stop)), wBox, Math.abs(Y(t.stop) - yE));
         ctx.fillStyle = "rgba(76,175,80,0.22)";
         ctx.fillRect(x0, Math.min(yE, Y(t.target)), wBox, Math.abs(Y(t.target) - yE));
+        if (cfg.scaling && bx.grow > 0.6) {
+          let best = -Infinity;
+          for (let q2 = t.i + 1; q2 <= Math.min(st.idx, t.end); q2++) best = Math.max(best, t.dir > 0 ? bars[q2].h - t.entry : t.entry - bars[q2].l);
+          for (let k2 = 1; k2 <= 3; k2++) {
+            const lv = t.entry + t.dir * t.R * k2;
+            const hit = best >= t.R * k2 - 1e-9;
+            ctx.strokeStyle = hit ? "#089981" : "rgba(8,153,129,0.55)";
+            ctx.lineWidth = (hit ? 1.4 : 1) / st.z;
+            ctx.setLineDash(hit ? [] : [3 / st.z, 3 / st.z]);
+            ctx.beginPath();
+            ctx.moveTo(x0, Y(lv));
+            ctx.lineTo(x0 + wBox, Y(lv));
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.lineWidth = 1;
+            ctx.fillStyle = hit ? "#089981" : "rgba(8,153,129,0.8)";
+            ctx.font = `700 ${9.5 / st.z + 0.5}px -apple-system, "Segoe UI", Roboto, sans-serif`;
+            ctx.textAlign = "right";
+            ctx.fillText(hit ? `TP${k2} ✓` : `TP${k2}`, x0 + wBox - 3 / st.z, Y(lv) + (t.dir > 0 ? -3 : 10) / st.z);
+            ctx.textAlign = "left";
+          }
+        }
         if (bx.done) {
           const hitWin = t.win;
           const yy = hitWin ? Y(t.target) : Y(t.stop);
@@ -1228,11 +1265,12 @@
         if (bx.done) {
           ctx.fillStyle = t.win ? "#089981" : "#f23645";
           const below = (t.win && t.dir < 0) || (!t.win && t.dir > 0);
-          ctx.fillText(t.win ? "Objetivo 1:1 ✓" : "Stop", x0, below ? Y(t.win ? t.target : t.stop) + 13 / st.z : Y(t.win ? t.target : t.stop) - 4 / st.z);
+          if (!cfg.scaling || !t.win) ctx.fillText(t.win ? "Objetivo 1:1 ✓" : "Stop", x0, below ? Y(t.win ? t.target : t.stop) + 13 / st.z : Y(t.win ? t.target : t.stop) - 4 / st.z);
         } else {
           ctx.fillStyle = "#f23645";
           ctx.fillStyle = t.dir < 0 ? "#f23645" : "#089981";
-          ctx.fillText(t.dir < 0 ? "Venta · 1:1" : "Compra · 1:1", x0, t.dir < 0 ? Y(t.stop) - 4 / st.z : Y(t.stop) + 12 / st.z);
+          const tag2 = cfg.scaling ? "Smart Scaling" : "1:1";
+          ctx.fillText(t.dir < 0 ? `Venta · ${tag2}` : `Compra · ${tag2}`, x0, t.dir < 0 ? Y(t.stop) - 4 / st.z : Y(t.stop) + 12 / st.z);
         }
       });
       // retícula sobre la vela leída
@@ -1261,7 +1299,7 @@
       ctx.textAlign = "left";
       ctx.fillStyle = "#131722";
       let stepP = cfg.axisStep;
-      const pxPer = ((plotH - 12) * st.z) / (hi - lo);
+      const pxPer = ((plotH - topPad - 8) * st.z) / (hi - lo);
       const mults = [2, 2.5, 2];
       let mi = 0;
       while (stepP * pxPer < 26 && mi < 20) stepP *= mults[mi++ % 3];
@@ -1419,95 +1457,64 @@
     const cvs = $$("canvas[data-scr]");
     const get = (k) => cvs.find((c) => Number(c.dataset.scr) === k);
 
-    // 01 · Smart Scaling: recorre bitcoin, Nasdaq y S&P 500 y escala la salida objetivo por objetivo
-    {
-      const cv = get(0);
-      const mk = [
-        { name: "BTC", m: market({ seed: 901, price: 97850, vol: 0.0011, tick: 0.5, n: 48 }), o: { accent: C.blue2, fmt: fmtP(1), levels: true } },
-        { name: "NQ", m: market({ seed: 902, price: 21640, vol: 0.0007, tick: 0.25, n: 48 }), o: { accent: C.blue2, fmt: fmtP(2), levels: true } },
-        { name: "ES", m: market({ seed: 903, price: 6085, vol: 0.0006, tick: 0.25, n: 48 }), o: { accent: C.blue2, fmt: fmtP(2), levels: true } },
-      ];
-      const CYCLE = 6000;
-      scene(cv, 190, (ctx, w, h, t, ticks) => {
-        const idx = Math.floor(t / CYCLE) % 3;
-        const p = (t % CYCLE) / CYCLE;
-        const cur = mk[idx];
-        for (let i = 0; i < ticks; i++) mk.forEach((x) => x.m.tick());
-        cur.o.checks = p < 0.25 ? 0 : p < 0.45 ? 1 : p < 0.65 ? 2 : 3;
-        const fade = Math.min(ease(p / 0.08), ease((1 - p) / 0.08));
-        ctx.clearRect(0, 0, w, h);
-        ctx.globalAlpha = 1;
-        ctx.save();
-        ctx.globalAlpha = 0.25 + 0.75 * fade;
-        terminal(ctx, w, h, cur.m, Object.assign(cur.o, { padTop: 30, noClear: true }));
-        ctx.restore();
-        let x = 8;
-        mk.forEach((m2, j) => {
-          x += chip(ctx, x, 6, m2.name, j === idx ? "#fff" : "rgba(214,237,245,0.55)", j === idx ? C.blue1 : "rgba(255,255,255,0.06)") + 5;
-        });
-        chip(ctx, x + 4, 6, `Escalando · ${cur.o.checks}/3`, C.blue2, "rgba(8,122,246,0.16)");
-      });
-    }
+    // 01 · Smart Scaling · Davinci MAG: cada vuelta en un mercado, con tres objetivos escalonados
+    const magPath = [
+      [10, 12],
+      [10, -18],
+      [3, 6, "", "line:09:30"],
+      [6, 28],
+      [4, -10, "b:win"],
+      [14, 78],
+      [8, -22],
+      [6, 12],
+      [5, -14, "s:win"],
+      [14, -74],
+      [10, 14],
+    ];
+    tvScene(get(0), {
+      side: "buy",
+      scaling: true,
+      script: "QuanTrade · Smart Scaling",
+      session: [0, 23],
+      revealFrom: 18,
+      boxBars: 12,
+      barMs: 140,
+      path: magPath,
+      variants: [
+        { seed: 9701, symbol: "MBT1! · 3 · CME", start: 97800, tick: 5, dec: 0, noise: 70, spread: 10, axisStep: 100, pathScale: 18 },
+        { seed: 2164, symbol: "MNQ1! · 3 · CME", start: 21640, tick: 0.25, dec: 2, noise: 4, spread: 0.5, axisStep: 10, pathScale: 1 },
+        { seed: 7160, symbol: "MES1! · 3 · CME", start: 7160, tick: 0.25, dec: 2, noise: 1.3, spread: 0.5, axisStep: 5, pathScale: 0.32 },
+      ],
+    });
 
-    // 02 · Nasdaq en apertura: pre-apertura apagada, zoom a las 09:30, se activa y marca
-    {
-      const cv = get(1);
-      const m = market({ seed: 921, price: 21640, vol: 0.0007, tick: 0.25, n: 48 });
-      const o = { accent: C.blue1, fmt: fmtP(2), side: "buy", padTop: 30 };
-      const CYCLE = 9000;
-      let openId = null;
-      scene(cv, 210, (ctx, w, h, t, ticks) => {
-        for (let i = 0; i < ticks; i++) m.tick();
-        const p = (t % CYCLE) / CYCLE;
-        const ids = m.bars.map((b) => b.id);
-        if (openId === null || p < 0.02 || !ids.includes(openId)) openId = m.bars[m.bars.length - 14].id;
-        const oi = ids.indexOf(openId);
-        const active = p > 0.32;
-        o.dim = (b) => (b.id < openId ? 0.28 : active ? 1 : 0.28);
-        o.noSignals = !active;
-        const zoom = p < 0.18 ? 1 : p < 0.32 ? lerp(1, 1.7, ease((p - 0.18) / 0.14)) : p < 0.72 ? 1.7 : lerp(1.7, 1, ease((p - 0.72) / 0.16));
-        ctx.clearRect(0, 0, w, h);
-        const axisW = w < 340 ? 46 : 54;
-        const cw = (w - axisW) / m.bars.length;
-        const ox = oi * cw;
-        ctx.save();
-        ctx.translate(ox, h * 0.45);
-        ctx.scale(zoom, zoom);
-        ctx.translate(-ox, -h * 0.45);
-        const g = terminal(ctx, w, h, m, Object.assign(o, { noClear: true }));
-        // línea de apertura
-        ctx.strokeStyle = active ? C.blue2 : "rgba(104,205,249,0.6)";
-        ctx.lineWidth = active ? 2 : 1;
-        ctx.setLineDash(active ? [] : [3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(ox, 0);
-        ctx.lineTo(ox, h);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.lineWidth = 1;
-        // rango de apertura y ruptura
-        if (p > 0.4) {
-          const first = m.bars.slice(oi, oi + 5);
-          if (first.length) {
-            const rh = Math.max(...first.map((b) => b.h));
-            const rl = Math.min(...first.map((b) => b.l));
-            const a = ease((p - 0.4) / 0.1);
-            ctx.globalAlpha = a;
-            ctx.fillStyle = "rgba(8,122,246,0.14)";
-            ctx.strokeStyle = "rgba(104,205,249,0.7)";
-            ctx.fillRect(ox, g.Y(rh), (w - axisW) - ox, g.Y(rl) - g.Y(rh));
-            ctx.strokeRect(ox, g.Y(rh), (w - axisW) - ox, g.Y(rl) - g.Y(rh));
-            ctx.globalAlpha = 1;
-          }
-        }
-        ctx.restore();
-        if (p > 0.2) {
-          const pulse = active ? 0 : 0.5 + 0.5 * Math.sin(t / 120);
-          chip(ctx, 8, 6, "09:30 · Apertura", "#fff", `rgba(8,122,246,${0.55 + pulse * 0.4})`);
-        } else chip(ctx, 8, 6, "Pre-apertura", "rgba(214,237,245,0.7)", "rgba(255,255,255,0.07)");
-        if (active) chip(ctx, w - 8, 6, "● Activo", C.buy, "rgba(34,197,94,0.16)", "right");
-      });
-    }
+    // 02 · Nasdaq en apertura: pre-apertura, 09:30, rango de apertura y ruptura
+    tvScene(get(1), {
+      seed: 21580,
+      start: 21580,
+      tick: 0.25,
+      dec: 2,
+      noise: 4.2,
+      side: "buy",
+      symbol: "MNQ1! · 1 · CME",
+      script: "QuanTrade · Nasdaq en apertura",
+      spread: 0.5,
+      axisStep: 10,
+      session: [0, 30],
+      revealFrom: 20,
+      boxBars: 11,
+      barMs: 150,
+      path: [
+        [14, 10],
+        [16, -12],
+        [6, 4, "", "line:09:30|box:Rango de apertura"],
+        [4, 34, "b:win"],
+        [12, 30],
+        [8, -16],
+        [6, 8, "b:win"],
+        [12, 28],
+        [10, -12],
+      ],
+    });
 
     // 03 · S&P 500 en ventas: recreación de TradingView, solo ventas, 1:1
     tvScene(get(2), {
