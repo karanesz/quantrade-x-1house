@@ -885,6 +885,15 @@
       return { i, entry, stop, target, end, win, dir };
     });
     const band = cfg.zoneBand || cfg.tick * 20;
+    const slowMA = [];
+    if (cfg.dottedMA) {
+      let sum = 0;
+      bars.forEach((b, i) => {
+        sum += b.c;
+        if (i >= cfg.dottedMA) sum -= bars[i - cfg.dottedMA].c;
+        slowMA.push(sum / Math.min(i + 1, cfg.dottedMA) - (cfg.maOffset || 0));
+      });
+    }
     const zones = zonesAt.map(({ i, kind }) =>
       kind === "supply" ? { i, kind, top: bars[i].h + band * 0.15, bot: bars[i].h - band } : { i, kind, top: bars[i].l + band, bot: bars[i].l - band * 0.15 },
     );
@@ -992,7 +1001,9 @@
         lo = Math.min(lo, bars[i].l);
         hi = Math.max(hi, bars[i].h);
       }
+      if (slowMA.length) for (let i = s0; i <= st.idx; i++) lo = Math.min(lo, slowMA[i]);
       st.boxes.forEach((bx) => {
+        if (cfg.signals) return;
         if (bx.t.i + 12 < cam.start) return;
         lo = Math.min(lo, bx.t.stop, bx.t.target);
         hi = Math.max(hi, bx.t.stop, bx.t.target);
@@ -1010,7 +1021,7 @@
       const zTarget = st.phase === "idle" || st.phase === "out" ? 1 : st.phase === "load" ? 1 + (ZMAX - 1) * ease(st.t / 1300) : ZMAX;
       st.z = lerp(st.z, zTarget, st.phase === "out" ? 0.08 : 0.06);
       const headX = X(st.idx);
-      const headY = Y(bars[st.idx].c);
+      const headY = lerp((Y(hi) + Y(lo)) / 2, Y(bars[st.idx].c), 0.3);
       st.fx = st.fx === null ? headX : lerp(st.fx, headX, 0.1);
       st.fy = st.fy === null ? headY : lerp(st.fy, headY, 0.08);
       const k = (st.z - 1) / (ZMAX - 1);
@@ -1120,8 +1131,52 @@
         ctx.fillText("!", x, yb + 3.5 / st.z);
         ctx.textAlign = "left";
       });
+      if (slowMA.length) {
+        ctx.strokeStyle = "#131722";
+        ctx.lineWidth = 2.2 / st.z;
+        ctx.lineCap = "round";
+        ctx.setLineDash([0.1, 4.2 / st.z]);
+        ctx.beginPath();
+        for (let i = s0; i <= st.idx; i++) (i === s0 ? ctx.moveTo(X(i), Y(slowMA[i])) : ctx.lineTo(X(i), Y(slowMA[i])));
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineCap = "butt";
+        ctx.lineWidth = 1;
+      }
+      // señales: triángulo bajo la vela y nivel punteado (estilo del indicador del petróleo)
+      if (cfg.signals)
+        st.boxes.forEach((bx) => {
+          const tr = bx.t;
+          const b = bars[tr.i];
+          const x = X(tr.i);
+          const up = tr.dir > 0;
+          const y = up ? Y(b.l) + 9 / st.z : Y(b.h) - 9 / st.z;
+          const sz = (5.5 / st.z) * (0.6 + 0.4 * ease(bx.grow));
+          ctx.fillStyle = up ? "#4caf50" : "#f23645";
+          ctx.beginPath();
+          ctx.moveTo(x, y + (up ? -sz : sz));
+          ctx.lineTo(x + sz, y + (up ? sz : -sz));
+          ctx.lineTo(x - sz, y + (up ? sz : -sz));
+          ctx.fill();
+          if (bx.grow < 1) {
+            ctx.strokeStyle = `rgba(76,175,80,${1 - bx.grow})`;
+            ctx.lineWidth = 1.5 / st.z;
+            ctx.beginPath();
+            ctx.arc(x, y, (6 + 18 * bx.grow) / st.z, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.lineWidth = 1;
+          }
+          ctx.strokeStyle = "#131722";
+          ctx.lineWidth = 1 / st.z;
+          ctx.setLineDash([1 / st.z, 2.5 / st.z]);
+          ctx.beginPath();
+          ctx.moveTo(-w, Y(tr.entry));
+          ctx.lineTo(w * 3, Y(tr.entry));
+          ctx.stroke();
+          ctx.setLineDash([]);
+        });
       // cajas de posición
-      st.boxes.forEach((bx) => {
+      if (!cfg.signals) st.boxes.forEach((bx) => {
         const t = bx.t;
         const x0 = X(t.i);
         const wBox = cw * (cfg.boxBars || 11) * ease(bx.grow);
@@ -1164,7 +1219,7 @@
         }
       }
       // etiquetas de las operaciones
-      st.boxes.forEach((bx) => {
+      if (!cfg.signals) st.boxes.forEach((bx) => {
         if (bx.grow < 1) return;
         const t = bx.t;
         const x0 = X(t.i) + 3;
@@ -1205,18 +1260,38 @@
       ctx.font = `500 10.5px -apple-system, "Segoe UI", Roboto, sans-serif`;
       ctx.textAlign = "left";
       ctx.fillStyle = "#131722";
-      const stepP = cfg.axisStep;
+      let stepP = cfg.axisStep;
+      const pxPer = ((plotH - 12) * st.z) / (hi - lo);
+      const mults = [2, 2.5, 2];
+      let mi = 0;
+      while (stepP * pxPer < 26 && mi < 20) stepP *= mults[mi++ % 3];
       const span = hi - lo;
       for (let v = Math.ceil((lo - span) / stepP) * stepP; v < hi + span; v += stepP) {
         const yv = Ys(v);
         if (yv > 10 && yv < plotH - 6) ctx.fillText(fmt(v), plotW + 7, yv + 4);
       }
+      if (cfg.signals && st.boxes.length) {
+        const lv = st.boxes[st.boxes.length - 1].t.entry;
+        const yl = Ys(lv);
+        if (yl > 8 && yl < plotH - 8) {
+          ctx.fillStyle = "#131722";
+          roundRect(ctx, plotW + 2, yl - 8, axisW - 4, 16, 2);
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.fillText(fmt(lv), plotW + 7, yl + 4);
+          ctx.fillStyle = "#131722";
+        }
+      }
       const lastBar = bars[st.idx];
       const ly = Math.max(8, Math.min(plotH - 8, Ys(lastBar.c)));
-      ctx.fillStyle = "#131722";
+      ctx.fillStyle = cfg.signals ? "#ffffff" : "#131722";
       roundRect(ctx, plotW + 2, ly - 8, axisW - 4, 16, 2);
       ctx.fill();
-      ctx.fillStyle = "#ffffff";
+      if (cfg.signals) {
+        ctx.strokeStyle = "#131722";
+        ctx.stroke();
+      }
+      ctx.fillStyle = cfg.signals ? "#131722" : "#ffffff";
       ctx.fillText(fmt(lastBar.c), plotW + 7, ly + 4);
 
       // interfaz fija de TradingView
@@ -1503,37 +1578,42 @@
       ],
     });
 
-    // 05 · Petróleo: zonas de oferta y demanda con la herramienta de rectángulo
+    // 05 · Petróleo: como el indicador real (media lenta punteada, señales y nivel)
     tvScene(get(4), {
-      seed: 6842,
-      start: 68.1,
+      seed: 8329,
+      start: 82.35,
       tick: 0.01,
       dec: 2,
-      noise: 0.035,
-      side: "sell",
+      noise: 0.045,
+      side: "buy",
+      signals: true,
+      dottedMA: 55,
+      maOffset: 0.06,
       symbol: "CL1! · 1 · NYMEX",
       script: "QuanTrade · Petróleo",
-      spread: 0.02,
-      axisStep: 0.2,
-      zoneBand: 0.12,
-      session: [8, 74],
-      revealFrom: 30,
-      boxBars: 11,
+      spread: 0.12,
+      axisStep: 0.1,
+      session: [18, 92],
+      revealFrom: 44,
       barMs: 140,
       path: [
-        [10, 0.1],
-        [9, 0.55, "zone:supply"],
-        [8, -0.5],
-        [7, -0.3, "zone:demand"],
-        [7, 0.42],
-        [5, 0.22, "s:win"],
-        [9, -0.6],
-        [5, -0.08, "b:win"],
-        [8, 0.5],
-        [5, 0.2, "s:win"],
+        [10, -0.25],
+        [6, 0.55],
+        [10, -0.1],
+        [8, -0.2],
+        [10, 0.15],
+        [6, -0.08, "b:win"],
+        [10, 0.5],
+        [8, -0.12],
+        [10, 0.55],
         [8, -0.45],
-        [6, -0.2, "b:loss"],
-        [8, -0.3],
+        [10, -0.1],
+        [6, 0.04, "b:win"],
+        [8, 0.42],
+        [12, -0.05],
+        [6, -0.35],
+        [6, 0.22, "b:win"],
+        [10, 0.1],
       ],
     });
 
