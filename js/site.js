@@ -1155,7 +1155,7 @@ void main(){
       draw(performance.now());
       return;
     }
-    loop(cv, draw);
+    /* el reproductor lo anima js/anim.js con el motor de mercado */
   }
 
   window.QT = { rng, fit, loop, whenVisible, roundRect, lerp, clamp, ease, reduced, C, FONT, STATES, $, $$ };

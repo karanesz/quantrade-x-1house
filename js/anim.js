@@ -155,51 +155,9 @@
       msg.textContent = STATES[k].txt;
       msg.classList.add("in");
     });
-    // Canal: velas en vivo
+    // Canal: velas en vivo con el motor de mercado
     const live = $('canvas[data-mini="live"]');
-    if (live) {
-      const r = rng(5);
-      const bars = [];
-      let p = 50;
-      for (let i = 0; i < 160; i++) {
-        const o = p;
-        const c = clamp(p + (r() - 0.48) * 4, 20, 80);
-        bars.push({ o, c, h: Math.max(o, c) + r() * 2, l: Math.min(o, c) - r() * 2 });
-        p = c;
-      }
-      let off = 0;
-      let last = 0;
-      loop(live, (now) => {
-        const { ctx, w, h } = fit(live);
-        const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
-        last = now;
-        off += dt * 2.2;
-        ctx.clearRect(0, 0, w, h);
-        const vis = 30;
-        const cw = w / vis;
-        const s = Math.floor(off) % 120;
-        const fr = off % 1;
-        const sl = bars.slice(s, s + vis + 1);
-        const lo = Math.min(...sl.map((b) => b.l)) - 3;
-        const hi = Math.max(...sl.map((b) => b.h)) + 3;
-        const Y = (v) => 6 + (1 - (v - lo) / (hi - lo)) * (h - 12);
-        sl.forEach((b, i) => {
-          const x = i * cw - fr * cw + cw / 2;
-          ctx.strokeStyle = ctx.fillStyle = b.c >= b.o ? C.buy : C.sell;
-          ctx.beginPath();
-          ctx.moveTo(x, Y(b.h));
-          ctx.lineTo(x, Y(b.l));
-          ctx.stroke();
-          ctx.fillRect(x - cw * 0.3, Y(Math.max(b.o, b.c)), cw * 0.6, Math.max(1, Math.abs(Y(b.o) - Y(b.c))));
-        });
-        const lb = sl[sl.length - 2];
-        ctx.strokeStyle = "rgba(245,243,255,0.7)";
-        ctx.beginPath();
-        ctx.moveTo(0, Y(lb.c));
-        ctx.lineTo(w, Y(lb.c));
-        ctx.stroke();
-      });
-    }
+    if (live) runTerminal(live, market({ seed: 5, price: 21640, vol: 0.0008, tick: 0.25, n: 40 }), { accent: C.blue2, fmt: fmtP(2), axis: false }, 160);
     // Seguridad: revisa punto por punto
     const sec = $(".mini--sec");
     if (sec) {
@@ -557,123 +515,271 @@
     once($("#secu"), () => ok.forEach((d, j) => setTimeout(() => d.classList.add("on"), reduced ? 0 : 500 + j * 450)));
   }
 
-  /* ───────── Los seis scripts: cada uno con su gráfico en bucle ───────── */
-  function scripts() {
-    const ACC = [C.blue2, C.blue1, "#D6EDF5", C.amber, "#C9CED6", "#9AA7FF"];
-    $$("canvas[data-scr]").forEach((cv) => {
-      const k = Number(cv.dataset.scr);
-      const r = rng(300 + k * 17);
-      const bars = [];
-      let p = 50;
-      const amp = [3, 2.6, 3.4, 3, 2.4, 2][k];
-      for (let i = 0; i < 40; i++) {
-        const o = p;
-        const c = p + Math.sin(i / (3.2 + k * 0.9) + k) * amp * 0.9 + (r() - 0.5) * amp - (k === 2 && i > 18 ? amp * 0.6 : 0) + (k === 1 && i > 8 && i < 16 ? amp * 0.8 : 0);
-        bars.push({ o, c, h: Math.max(o, c) + r() * amp * 0.6, l: Math.min(o, c) - r() * amp * 0.6 });
-        p = c;
+  /* ───────── Motor de mercado realista (datos simulados) ─────────
+     Caminata aleatoria tick a tick con volatilidad que se agrupa y tendencias que cambian de régimen:
+     las velas salen de los ticks, así que las mechas y los cuerpos son de verdad. */
+  function market({ seed, price, vol, tick, bias = 0, n = 56, ticksPerBar = 12 }) {
+    const r = rng(seed);
+    const normal = () => {
+      let u = 0;
+      while (!u) u = r();
+      return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r());
+    };
+    let sigma = vol;
+    let drift = 0;
+    let id = 0;
+    const round = (v) => Math.round(v / tick) * tick;
+    const stepPrice = (p) => {
+      if (r() < 0.04) drift = (normal() * 0.35 + bias) * vol;
+      sigma = clamp(0.97 * sigma + 0.03 * vol * (0.5 + Math.abs(normal()) * 1.2), vol * 0.45, vol * 2.6);
+      return round(p * (1 + drift * 0.18 + sigma * 0.32 * normal()));
+    };
+    const newBar = (o) => ({ id: id++, o, h: o, l: o, c: o, v: 0, t: 0 });
+    const tickBar = (b) => {
+      b.c = stepPrice(b.c);
+      b.h = Math.max(b.h, b.c);
+      b.l = Math.min(b.l, b.c);
+      b.v += 0.4 + Math.abs(normal()) * (1 + sigma / vol);
+      b.t++;
+    };
+    const bars = [];
+    let b = newBar(round(price));
+    for (let i = 0; i < n; i++) {
+      for (let t = 0; t < ticksPerBar; t++) tickBar(b);
+      bars.push(b);
+      b = newBar(b.c);
+    }
+    bars[bars.length - 1].t = Math.floor(ticksPerBar / 2);
+    return {
+      bars,
+      tick() {
+        const last = bars[bars.length - 1];
+        if (last.t >= ticksPerBar) {
+          bars.push(newBar(last.c));
+          bars.shift();
+        }
+        tickBar(bars[bars.length - 1]);
+      },
+    };
+  }
+
+  function ema(values, period) {
+    const k = 2 / (period + 1);
+    const out = [];
+    values.forEach((v, i) => out.push(i ? v * k + out[i - 1] * (1 - k) : v));
+    return out;
+  }
+
+  /* Dibuja un gráfico de terminal: rejilla, volumen, velas, EMA, eje y etiqueta del último precio */
+  function terminal(ctx, w, h, m, o) {
+    const { bars } = m;
+    const axisW = o.axis === false ? 0 : w < 340 ? 46 : 54;
+    const volH = h * 0.16;
+    const top = 8;
+    const bottom = h - volH - 6;
+    const cw = (w - axisW) / bars.length;
+    let lo = Infinity;
+    let hi = -Infinity;
+    bars.forEach((b) => {
+      lo = Math.min(lo, b.l);
+      hi = Math.max(hi, b.h);
+    });
+    const extra = o.extra ? o.extra() : [];
+    extra.forEach((v) => {
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    });
+    const pad = (hi - lo) * 0.08 || 1;
+    // el rango se mueve con suavidad para que el gráfico no salte
+    o.range = o.range || { lo: lo - pad, hi: hi + pad };
+    o.range.lo = lerp(o.range.lo, lo - pad, 0.12);
+    o.range.hi = lerp(o.range.hi, hi + pad, 0.12);
+    const L = o.range.lo;
+    const H = o.range.hi;
+    const Y = (v) => top + (1 - (v - L) / (H - L)) * (bottom - top);
+    const X = (i) => i * cw + cw / 2;
+    ctx.clearRect(0, 0, w, h);
+    // rejilla y eje
+    ctx.strokeStyle = "rgba(214,237,245,0.05)";
+    ctx.lineWidth = 1;
+    ctx.font = `500 9.5px ${FONT}`;
+    ctx.textAlign = "left";
+    for (let g = 0; g <= 3; g++) {
+      const y = top + (g / 3) * (bottom - top);
+      ctx.beginPath();
+      ctx.moveTo(0, Math.round(y) + 0.5);
+      ctx.lineTo(w - axisW, Math.round(y) + 0.5);
+      ctx.stroke();
+      if (axisW) {
+        ctx.fillStyle = "rgba(214,237,245,0.38)";
+        ctx.fillText(o.fmt(H - (g / 3) * (H - L)), w - axisW + 6, y + 3);
       }
-      const sig = 22 + (k % 3) * 3;
-      const dir = k === 2 ? -1 : k === 1 ? 1 : bars[sig + 1].c > bars[sig].c ? 1 : -1;
-      const offset = k * 0.7;
-      loop(cv, (now) => {
-        const { ctx, w, h } = fit(cv);
-        const t = reduced ? 5 : (now / 1000 + offset) % 6;
-        ctx.clearRect(0, 0, w, h);
-        const n = Math.min(bars.length, Math.floor(lerp(6, bars.length, clamp(t / 4.2, 0, 1))));
-        const vis = bars.slice(0, n);
-        const lo = Math.min(...bars.map((b) => b.l)) - 2;
-        const hi = Math.max(...bars.map((b) => b.h)) + 2;
-        const Y = (v) => 10 + (1 - (v - lo) / (hi - lo)) * (h - 20);
-        const cw = w / bars.length;
-        ctx.strokeStyle = "rgba(255,255,255,0.05)";
-        for (let g = 1; g < 4; g++) {
-          ctx.beginPath();
-          ctx.moveTo(0, (h / 4) * g);
-          ctx.lineTo(w, (h / 4) * g);
-          ctx.stroke();
-        }
-        if (k === 1) {
-          // la apertura del Nasdaq
-          const xo = 8 * cw;
-          ctx.strokeStyle = "rgba(104,205,249,0.7)";
-          ctx.setLineDash([3, 3]);
-          ctx.beginPath();
-          ctx.moveTo(xo, 4);
-          ctx.lineTo(xo, h - 4);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.font = `700 10px ${FONT}`;
-          ctx.fillStyle = "rgba(104,205,249,0.9)";
-          ctx.textAlign = "left";
-          ctx.fillText("09:30", xo + 4, 14);
-        }
-        if (k === 2) {
-          ctx.font = `700 10px ${FONT}`;
-          ctx.fillStyle = "rgba(239,68,68,0.9)";
-          ctx.textAlign = "left";
-          ctx.fillText("Ventas", 6, 14);
-        }
-        vis.forEach((b, i) => {
-          const x = i * cw + cw / 2;
-          ctx.strokeStyle = ctx.fillStyle = b.c >= b.o ? C.buy : C.sell;
-          ctx.beginPath();
-          ctx.moveTo(x, Y(b.h));
-          ctx.lineTo(x, Y(b.l));
-          ctx.stroke();
-          ctx.fillRect(x - cw * 0.3, Y(Math.max(b.o, b.c)), cw * 0.6, Math.max(1, Math.abs(Y(b.o) - Y(b.c))));
-        });
-        // línea del indicador, en el color del mercado
-        ctx.strokeStyle = ACC[k];
-        ctx.lineWidth = 1.6;
-        ctx.globalAlpha = 0.9;
+    }
+    // volumen
+    const vmax = Math.max(...bars.map((b) => b.v)) || 1;
+    bars.forEach((b, i) => {
+      const vh = (b.v / vmax) * volH;
+      ctx.fillStyle = b.c >= b.o ? "rgba(34,197,94,0.28)" : "rgba(239,68,68,0.28)";
+      ctx.fillRect(X(i) - cw * 0.32, h - vh, cw * 0.64, vh);
+    });
+    // marcas de sesión
+    if (o.session) {
+      bars.forEach((b, i) => {
+        if (b.id % o.session.every !== 0) return;
+        const x = X(i) - cw / 2;
+        ctx.strokeStyle = "rgba(104,205,249,0.55)";
+        ctx.setLineDash([3, 3]);
         ctx.beginPath();
-        let m = vis.length ? vis[0].c : 0;
-        vis.forEach((b, i) => {
-          m = lerp(m, b.c, 0.25);
-          const x = i * cw + cw / 2;
-          i ? ctx.lineTo(x, Y(m)) : ctx.moveTo(x, Y(m));
-        });
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, h);
         ctx.stroke();
-        ctx.globalAlpha = 1;
-        ctx.lineWidth = 1;
-        if (n > sig) {
-          const xs = sig * cw + cw / 2;
-          const a = ease((t - (sig / bars.length) * 4.2) / 0.5);
-          ctx.globalAlpha = a;
-          ctx.fillStyle = dir > 0 ? C.buy : C.sell;
-          const yb = dir > 0 ? Y(bars[sig].l) + 6 : Y(bars[sig].h) - 6;
-          ctx.beginPath();
-          ctx.moveTo(xs, yb + (dir > 0 ? -4 : 4));
-          ctx.lineTo(xs + 5, yb + (dir > 0 ? 5 : -5));
-          ctx.lineTo(xs - 5, yb + (dir > 0 ? 5 : -5));
-          ctx.fill();
-          if (k === 0) {
-            const e = bars[sig].c;
-            const rk = Math.abs(bars[sig].c - bars[sig].o) + amp;
-            [
-              [e, "#F5F3FF", []],
-              [e - dir * rk, C.sell, [3, 3]],
-              [e + dir * rk, C.blue2, [2, 3]],
-              [e + dir * rk * 1.9, C.blue2, [2, 3]],
-              [e + dir * rk * 3, C.blue2, [2, 3]],
-            ].forEach(([v, col, d]) => {
-              ctx.strokeStyle = col;
-              ctx.setLineDash(d);
-              ctx.beginPath();
-              ctx.moveTo(xs, Y(v));
-              ctx.lineTo(w - 4, Y(v));
-              ctx.stroke();
-            });
-            ctx.setLineDash([]);
-          }
-          ctx.globalAlpha = 1;
+        ctx.setLineDash([]);
+        ctx.fillStyle = "rgba(104,205,249,0.85)";
+        ctx.font = `700 9.5px ${FONT}`;
+        ctx.fillText(o.session.label, x + 4, top + 10);
+      });
+    }
+    // velas
+    bars.forEach((b, i) => {
+      const up = b.c >= b.o;
+      ctx.strokeStyle = ctx.fillStyle = up ? C.buy : C.sell;
+      const x = Math.round(X(i)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x, Y(b.h));
+      ctx.lineTo(x, Y(b.l));
+      ctx.stroke();
+      const bw = Math.max(1.5, cw * 0.66);
+      const y1 = Y(Math.max(b.o, b.c));
+      ctx.fillRect(x - bw / 2, y1, bw, Math.max(1, Y(Math.min(b.o, b.c)) - y1));
+    });
+    // EMA del indicador
+    const closes = bars.map((b) => b.c);
+    const fast = ema(closes, 9);
+    const slow = ema(closes, 21);
+    ctx.strokeStyle = o.accent;
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    fast.forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v))));
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    // señales por cruce de medias
+    const sigs = [];
+    for (let i = 22; i < bars.length; i++) {
+      const up = fast[i - 1] <= slow[i - 1] && fast[i] > slow[i];
+      const dn = fast[i - 1] >= slow[i - 1] && fast[i] < slow[i];
+      if ((up && o.side !== "sell") || (dn && o.side !== "buy")) sigs.push({ i, dir: up ? 1 : -1 });
+    }
+    sigs.forEach(({ i, dir }) => {
+      const b = bars[i];
+      const x = X(i);
+      const y = dir > 0 ? Y(b.l) + 8 : Y(b.h) - 8;
+      ctx.fillStyle = dir > 0 ? C.buy : C.sell;
+      ctx.beginPath();
+      ctx.moveTo(x, y + (dir > 0 ? -5 : 5));
+      ctx.lineTo(x + 5, y + (dir > 0 ? 4 : -4));
+      ctx.lineTo(x - 5, y + (dir > 0 ? 4 : -4));
+      ctx.fill();
+    });
+    // niveles de la última señal (Smart Scaling)
+    if (o.levels && sigs.length) {
+      const { i, dir } = sigs[sigs.length - 1];
+      const b = bars[i];
+      const ext = dir > 0 ? Math.min(...bars.slice(Math.max(0, i - 3), i + 1).map((x) => x.l)) : Math.max(...bars.slice(Math.max(0, i - 3), i + 1).map((x) => x.h));
+      const risk = Math.abs(b.c - ext) || b.c * 0.001;
+      const lv = [
+        [b.c, "rgba(245,243,255,0.9)", []],
+        [b.c - dir * risk, C.sell, [4, 3]],
+        [b.c + dir * risk, C.blue2, [2, 3]],
+        [b.c + dir * risk * 2, C.blue2, [2, 3]],
+        [b.c + dir * risk * 3, C.blue2, [2, 3]],
+      ];
+      o.extra = () => lv.map((l) => l[0]);
+      const xs = Math.min(X(i), (w - axisW) * 0.62);
+      const names = ["Entrada", "Stop", "Objetivo 1", "Objetivo 2", "Objetivo 3"];
+      lv.forEach(([v, col, d], j) => {
+        ctx.strokeStyle = col;
+        ctx.setLineDash(d);
+        ctx.beginPath();
+        ctx.moveTo(xs, Y(v));
+        ctx.lineTo(w - axisW, Y(v));
+        ctx.stroke();
+        if (o.labels) {
+          ctx.fillStyle = col;
+          ctx.font = `600 10px ${FONT}`;
+          ctx.textAlign = "right";
+          ctx.fillText(names[j], w - axisW - 6, Y(v) - 4);
+          ctx.textAlign = "left";
         }
       });
+      ctx.setLineDash([]);
+    }
+    // último precio
+    const last = bars[bars.length - 1];
+    const ly = Y(last.c);
+    const col = last.c >= last.o ? C.buy : C.sell;
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = 0.6;
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath();
+    ctx.moveTo(0, ly);
+    ctx.lineTo(w - axisW, ly);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    if (axisW) {
+      ctx.fillStyle = col;
+      roundRect(ctx, w - axisW + 2, ly - 8, axisW - 4, 16, 3);
+      ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.font = `700 9.5px ${FONT}`;
+      ctx.textAlign = "center";
+      ctx.fillText(o.fmt(last.c), w - axisW / 2, ly + 3.5);
+      ctx.textAlign = "left";
+    }
+  }
+
+  function runTerminal(cv, m, o, msPerTick = 200) {
+    let acc = 0;
+    let last = 0;
+    loop(cv, (now) => {
+      const dt = last ? Math.min(250, now - last) : 0;
+      last = now;
+      if (!reduced) {
+        acc += dt;
+        while (acc > msPerTick) {
+          m.tick();
+          acc -= msPerTick;
+        }
+      }
+      const { ctx, w, h } = fit(cv);
+      terminal(ctx, w, h, m, o);
+    });
+  }
+
+  const fmtP = (dec) => (v) => v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec });
+
+  /* ───────── Los seis scripts ───────── */
+  function scripts() {
+    const SPEC = [
+      { price: 97850, vol: 0.0011, tick: 0.5, dec: 1, accent: C.blue2, levels: true },
+      { price: 21640, vol: 0.0007, tick: 0.25, dec: 2, accent: C.blue1, session: { every: 30, label: "09:30" }, side: "buy" },
+      { price: 6085, vol: 0.0006, tick: 0.25, dec: 2, accent: "#D6EDF5", side: "sell", bias: -0.25 },
+      { price: 4262.4, vol: 0.0006, tick: 0.1, dec: 1, accent: C.amber },
+      { price: 68.42, vol: 0.0012, tick: 0.01, dec: 2, accent: "#C9CED6" },
+      { price: 1.2745, vol: 0.0004, tick: 0.0001, dec: 4, accent: "#9AA7FF" },
+    ];
+    $$("canvas[data-scr]").forEach((cv) => {
+      const k = Number(cv.dataset.scr);
+      const sp = SPEC[k];
+      const m = market({ seed: 900 + k * 31, price: sp.price, vol: sp.vol, tick: sp.tick, bias: sp.bias || 0, n: 48 });
+      runTerminal(cv, m, { accent: sp.accent, fmt: fmtP(sp.dec), session: sp.session, side: sp.side, levels: sp.levels }, 180 + k * 15);
     });
   }
 
   splitHeads();
   scripts();
+  const player = $("#liveCanvas");
+  if (player) runTerminal(player, market({ seed: 1015, price: 21640, vol: 0.0007, tick: 0.25, n: 64 }), { accent: C.blue2, fmt: fmtP(2), levels: true, labels: true }, 170);
   minis();
   connection();
   adjust();
