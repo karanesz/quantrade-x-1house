@@ -824,8 +824,12 @@
     // 1) precio a partir de tramos: [velas, movimiento, ¿operación al final del tramo?]
     const bars = [];
     const tradeAt = [];
+    const segs = [];
+    const zonesAt = [];
+    const events = [];
     let p = cfg.start;
-    cfg.path.forEach(([n, move, mark]) => {
+    cfg.path.forEach(([n, move, mark, tag]) => {
+      const from = bars.length;
       for (let i = 0; i < n; i++) {
         const o = p;
         let h = o;
@@ -839,11 +843,22 @@
         l -= r() * cfg.noise * 0.6;
         bars.push({ o: round(o), h: round(h), l: round(l), c: round(p) });
       }
-      if (mark) tradeAt.push({ i: bars.length - 1, win: mark === "win" });
+      const to = bars.length - 1;
+      if (tag) segs.push({ from, to, tag });
+      if (tag && tag.startsWith("news:")) events.push({ i: from, txt: tag.slice(5) });
+      String(mark || "")
+        .split(" ")
+        .filter(Boolean)
+        .forEach((tok) => {
+          if (tok.startsWith("zone:")) zonesAt.push({ i: to, kind: tok.slice(5) });
+          else {
+            const [sd, res] = tok.includes(":") ? tok.split(":") : [cfg.side === "buy" ? "b" : "s", tok];
+            tradeAt.push({ i: to, win: res === "win", dir: sd === "b" ? 1 : -1 });
+          }
+        });
     });
-    const dir = cfg.side === "sell" ? -1 : 1;
     // 2) operaciones 1:1 que se cumplen dentro de las velas siguientes
-    const trades = tradeAt.map(({ i, win }) => {
+    const trades = tradeAt.map(({ i, win, dir }) => {
       const entry = bars[i].c;
       const ahead = bars.slice(i + 1, i + 16);
       let R;
@@ -867,8 +882,12 @@
           break;
         }
       }
-      return { i, entry, stop, target, end, win };
+      return { i, entry, stop, target, end, win, dir };
     });
+    const band = cfg.zoneBand || cfg.tick * 20;
+    const zones = zonesAt.map(({ i, kind }) =>
+      kind === "supply" ? { i, kind, top: bars[i].h + band * 0.15, bot: bars[i].h - band } : { i, kind, top: bars[i].l + band, bot: bars[i].l - band * 0.15 },
+    );
     const N = bars.length;
     const VIEW = cfg.view || 60;
     const AHEAD = 14;
@@ -877,7 +896,7 @@
     const START = cfg.revealFrom;
 
     // 3) máquina de estados del video
-    const st = { phase: "idle", t: 0, idx: START, acc: 0, pause: 0, z: 1, fx: null, fy: null, boxes: [], load: 0 };
+    const st = { phase: "idle", t: 0, idx: START, acc: 0, pause: 0, z: 1, fx: null, fy: null, boxes: [], load: 0, toast: null };
     const reset = () => {
       st.phase = "idle";
       st.t = 0;
@@ -886,6 +905,7 @@
       st.pause = 0;
       st.boxes = [];
       st.load = 0;
+      st.toast = null;
       st.fx = null;
       st.fy = null;
       st.z = 1;
@@ -922,6 +942,11 @@
               st.acc -= BAR_MS;
               if (st.idx < N - 1) {
                 st.idx++;
+                const ev = events.find((e) => e.i === st.idx);
+                if (ev) {
+                  st.toast = { txt: ev.txt, age: 0 };
+                  st.pause = Math.max(st.pause, 700);
+                }
                 const tr = trades.find((t) => t.i === st.idx);
                 if (tr) {
                   st.boxes.push({ t: tr, grow: 0, done: false, flash: 0 });
@@ -944,6 +969,7 @@
           st.phase = "out";
           st.t = 0;
         } else if (st.phase === "out" && st.t > 900) reset();
+        if (st.toast) st.toast.age += dt;
         st.boxes.forEach((b) => {
           b.grow = Math.min(1, b.grow + dt / 450);
           if (b.flash > 0) b.flash = Math.max(0, b.flash - dt / 900);
@@ -994,6 +1020,9 @@
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, w, h);
       ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, plotW, plotH);
+      ctx.clip();
       ctx.translate(sx, sy);
       ctx.scale(st.z, st.z);
       ctx.translate(-st.fx, -st.fy);
@@ -1004,6 +1033,93 @@
         ctx.fillStyle = "#ebebef";
         ctx.fillRect(X(a) - cw / 2, -h, (b - a) * cw, h * 3);
       }
+      const fnt = (sz, wt = 600) => `${wt} ${sz / st.z + 0.5}px -apple-system, "Segoe UI", Roboto, sans-serif`;
+      // zonas de oferta y demanda (herramienta de rectángulo)
+      zones.forEach((zn) => {
+        if (st.idx < zn.i) return;
+        const cur = bars[st.idx];
+        const inside = cur.h >= zn.bot && cur.l <= zn.top && st.idx > zn.i + 2;
+        const col = zn.kind === "supply" ? "242,54,69" : "8,153,129";
+        const x0 = X(zn.i) - cw / 2;
+        const x1 = X(st.idx) + cw * 8;
+        ctx.fillStyle = `rgba(${col},${inside ? 0.26 : 0.12})`;
+        ctx.fillRect(x0, Y(zn.top), x1 - x0, Y(zn.bot) - Y(zn.top));
+        ctx.strokeStyle = `rgba(${col},${inside ? 1 : 0.7})`;
+        ctx.lineWidth = (inside ? 1.6 : 1) / st.z;
+        ctx.strokeRect(x0, Y(zn.top), x1 - x0, Y(zn.bot) - Y(zn.top));
+        ctx.lineWidth = 1;
+        ctx.fillStyle = `rgb(${col})`;
+        ctx.font = fnt(10);
+        ctx.textAlign = "left";
+        ctx.fillText(zn.kind === "supply" ? "Oferta" : "Demanda", x0 + 4 / st.z, zn.kind === "supply" ? Y(zn.top) - 4 / st.z : Y(zn.bot) + 11 / st.z);
+      });
+      // sesiones: caja de Asia y apertura de Londres
+      segs.forEach((sg) => {
+        if (sg.from > st.idx) return;
+        if (sg.tag === "asia") {
+          const to = Math.min(sg.to, st.idx);
+          const part = bars.slice(sg.from, to + 1);
+          const bh = Math.max(...part.map((b) => b.h));
+          const bl = Math.min(...part.map((b) => b.l));
+          const x0 = X(sg.from) - cw / 2;
+          const x1 = X(to) + cw / 2;
+          ctx.fillStyle = "rgba(41,98,255,0.08)";
+          ctx.fillRect(x0, Y(bh), x1 - x0, Y(bl) - Y(bh));
+          ctx.strokeStyle = "rgba(41,98,255,0.65)";
+          ctx.lineWidth = 1 / st.z;
+          ctx.strokeRect(x0, Y(bh), x1 - x0, Y(bl) - Y(bh));
+          if (to === sg.to) {
+            ctx.setLineDash([4 / st.z, 3 / st.z]);
+            ctx.beginPath();
+            ctx.moveTo(x1, Y(bh));
+            ctx.lineTo(X(st.idx) + cw * 6, Y(bh));
+            ctx.moveTo(x1, Y(bl));
+            ctx.lineTo(X(st.idx) + cw * 6, Y(bl));
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          ctx.fillStyle = "#2962ff";
+          ctx.font = fnt(10);
+          ctx.textAlign = "left";
+          ctx.fillText("Asia", x0 + 3 / st.z, Y(bh) - 4 / st.z);
+        }
+        if (sg.tag === "london") {
+          const x = X(sg.from) - cw / 2;
+          ctx.strokeStyle = "#787b86";
+          ctx.lineWidth = 1 / st.z;
+          ctx.beginPath();
+          ctx.moveTo(x, -h);
+          ctx.lineTo(x, h * 2);
+          ctx.stroke();
+          ctx.fillStyle = "#131722";
+          ctx.font = fnt(10);
+          ctx.textAlign = "left";
+          ctx.fillText("Londres", x + 4 / st.z, Y(lo) - 8 / st.z);
+        }
+      });
+      // noticias: línea de evento e icono abajo
+      events.forEach((ev) => {
+        if (ev.i > st.idx) return;
+        const x = X(ev.i) - cw / 2;
+        ctx.strokeStyle = "rgba(255,152,0,0.9)";
+        ctx.lineWidth = 1 / st.z;
+        ctx.setLineDash([3 / st.z, 3 / st.z]);
+        ctx.beginPath();
+        ctx.moveTo(x, -h);
+        ctx.lineTo(x, h * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const yb = Y(lo) - 12 / st.z;
+        ctx.fillStyle = "#ff9800";
+        ctx.beginPath();
+        ctx.arc(x, yb, 7 / st.z, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.font = fnt(9, 800);
+        ctx.textAlign = "center";
+        ctx.fillText("!", x, yb + 3.5 / st.z);
+        ctx.textAlign = "left";
+      });
       // cajas de posición
       st.boxes.forEach((bx) => {
         const t = bx.t;
@@ -1056,10 +1172,12 @@
         ctx.textAlign = "left";
         if (bx.done) {
           ctx.fillStyle = t.win ? "#089981" : "#f23645";
-          ctx.fillText(t.win ? "Objetivo 1:1 ✓" : "Stop", x0, t.win ? Y(t.target) + 12 / st.z + 2 : Y(t.stop) - 4 / st.z);
+          const below = (t.win && t.dir < 0) || (!t.win && t.dir > 0);
+          ctx.fillText(t.win ? "Objetivo 1:1 ✓" : "Stop", x0, below ? Y(t.win ? t.target : t.stop) + 13 / st.z : Y(t.win ? t.target : t.stop) - 4 / st.z);
         } else {
           ctx.fillStyle = "#f23645";
-          ctx.fillText(cfg.side === "sell" ? "Venta · 1:1" : "Compra · 1:1", x0, Y(t.stop) - 4 / st.z);
+          ctx.fillStyle = t.dir < 0 ? "#f23645" : "#089981";
+          ctx.fillText(t.dir < 0 ? "Venta · 1:1" : "Compra · 1:1", x0, t.dir < 0 ? Y(t.stop) - 4 / st.z : Y(t.stop) + 12 / st.z);
         }
       });
       // retícula sobre la vela leída
@@ -1073,25 +1191,33 @@
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      // eje de precios
+      ctx.restore();
+
+      // eje de precios fijo al borde, con la escala que ve la cámara
+      const Ys = (v) => sy + (Y(v) - st.fy) * st.z;
       ctx.fillStyle = "#ffffff";
-      ctx.fillRect(plotW, -h, axisW * 3, h * 3);
+      ctx.fillRect(plotW, 0, axisW, plotH);
       ctx.strokeStyle = "#e0e3eb";
       ctx.beginPath();
-      ctx.moveTo(plotW + 0.5, -h);
-      ctx.lineTo(plotW + 0.5, h * 2);
+      ctx.moveTo(plotW + 0.5, 0);
+      ctx.lineTo(plotW + 0.5, plotH);
       ctx.stroke();
       ctx.font = `500 10.5px -apple-system, "Segoe UI", Roboto, sans-serif`;
+      ctx.textAlign = "left";
       ctx.fillStyle = "#131722";
       const stepP = cfg.axisStep;
-      for (let v = Math.ceil(lo / stepP) * stepP; v < hi; v += stepP) ctx.fillText(fmt(v), plotW + 7, Y(v) + 4);
+      const span = hi - lo;
+      for (let v = Math.ceil((lo - span) / stepP) * stepP; v < hi + span; v += stepP) {
+        const yv = Ys(v);
+        if (yv > 10 && yv < plotH - 6) ctx.fillText(fmt(v), plotW + 7, yv + 4);
+      }
       const lastBar = bars[st.idx];
+      const ly = Math.max(8, Math.min(plotH - 8, Ys(lastBar.c)));
       ctx.fillStyle = "#131722";
-      roundRect(ctx, plotW + 2, Y(lastBar.c) - 8, axisW - 4, 16, 2);
+      roundRect(ctx, plotW + 2, ly - 8, axisW - 4, 16, 2);
       ctx.fill();
       ctx.fillStyle = "#ffffff";
-      ctx.fillText(fmt(lastBar.c), plotW + 7, Y(lastBar.c) + 4);
-      ctx.restore();
+      ctx.fillText(fmt(lastBar.c), plotW + 7, ly + 4);
 
       // interfaz fija de TradingView
       ctx.fillStyle = "#ffffff";
@@ -1138,7 +1264,7 @@
         box(8, 26, fmt(px - cfg.spread / 2), "VENDER", "#f23645");
         ctx.fillStyle = "#131722";
         ctx.font = `500 9px -apple-system, "Segoe UI", Roboto, sans-serif`;
-        ctx.fillText(fmt(cfg.spread), 81, 44);
+        if (cfg.dec <= 2) ctx.fillText(fmt(cfg.spread), 81, 44);
         box(104, 26, fmt(px + cfg.spread / 2), "COMPRAR", "#2962ff");
       }
       // línea del indicador cargado
@@ -1152,6 +1278,30 @@
         ctx.fillStyle = "#131722";
         ctx.font = `600 11px -apple-system, "Segoe UI", Roboto, sans-serif`;
         ctx.fillText(cfg.script, 22, ly);
+        ctx.globalAlpha = 1;
+      }
+      // aviso de noticia
+      if (st.toast && st.toast.age < 2800) {
+        const a = Math.min(1, st.toast.age / 200) * Math.min(1, (2800 - st.toast.age) / 300);
+        ctx.globalAlpha = Math.max(0, a);
+        const tw2 = Math.min(250, plotW - 20);
+        const tx = plotW - tw2 - 10;
+        const ty = 10 + (1 - Math.min(1, st.toast.age / 200)) * -8;
+        ctx.shadowColor = "rgba(19,23,34,0.18)";
+        ctx.shadowBlur = 14;
+        ctx.fillStyle = "#ffffff";
+        roundRect(ctx, tx, ty, tw2, 44, 6);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "#ff9800";
+        ctx.fillRect(tx, ty + 6, 3, 32);
+        ctx.font = `700 9.5px -apple-system, "Segoe UI", Roboto, sans-serif`;
+        ctx.fillText("NOTICIA", tx + 12, ty + 16);
+        ctx.fillStyle = "#131722";
+        ctx.font = `600 11px -apple-system, "Segoe UI", Roboto, sans-serif`;
+        let txt = st.toast.txt;
+        while (ctx.measureText(txt).width > tw2 - 22 && txt.length > 4) txt = txt.slice(0, -2);
+        ctx.fillText(txt === st.toast.txt ? txt : `${txt}…`, tx + 12, ty + 33);
         ctx.globalAlpha = 1;
       }
       // tarjeta de carga del script
@@ -1318,179 +1468,103 @@
       ],
     });
 
-    // 04 · Oro: área dorada y franja de noticias del mundo que mueven el precio
-    {
-      const cv = get(3);
-      const m = market({ seed: 944, price: 4262.4, vol: 0.0006, tick: 0.1, n: 48 });
-      const o = { accent: C.amber, fmt: fmtP(1), style: "area", padTop: 34, noSignals: true };
-      const NEWS = [
-        "EE. UU. · Datos de empleo por encima de lo esperado",
-        "Fed · Mantiene las tasas sin cambios",
-        "Medio Oriente · Sube la tensión geopolítica",
-        "Dólar · El índice DXY se debilita",
-        "Bancos centrales · Compras récord de oro",
-        "China · Datos de inflación",
-      ];
-      const marks = [];
-      let lastNews = -1;
-      scene(cv, 200, (ctx, w, h, t, ticks) => {
-        for (let i = 0; i < ticks; i++) m.tick();
-        const ni = Math.floor(t / 6500);
-        if (ni !== lastNews && !reduced) {
-          lastNews = ni;
-          const dir = (ni * 7) % 3 === 0 ? -1 : 1;
-          m.shock(dir * 0.0022);
-          marks.push({ id: m.bars[m.bars.length - 1].id, txt: NEWS[ni % NEWS.length], dir });
-          if (marks.length > 4) marks.shift();
-        }
-        ctx.clearRect(0, 0, w, h);
-        const g = terminal(ctx, w, h, m, Object.assign(o, { noClear: true }));
-        // marcas de noticia en el gráfico
-        marks.forEach((mk) => {
-          const i = m.bars.findIndex((b) => b.id === mk.id);
-          if (i < 0) return;
-          const x = g.X(i);
-          ctx.strokeStyle = "rgba(251,176,59,0.6)";
-          ctx.setLineDash([2, 3]);
-          ctx.beginPath();
-          ctx.moveTo(x, g.top);
-          ctx.lineTo(x, g.bottom);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = C.amber;
-          ctx.beginPath();
-          ctx.arc(x, g.Y(m.bars[i].c), 4, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = "rgba(251,176,59,0.35)";
-          ctx.beginPath();
-          ctx.arc(x, g.Y(m.bars[i].c), 4 + ((t / 90) % 10), 0, Math.PI * 2);
-          ctx.stroke();
-        });
-        // franja de noticias
-        ctx.fillStyle = "rgba(10,8,2,0.92)";
-        ctx.fillRect(0, 0, w, 24);
-        ctx.fillStyle = "rgba(251,176,59,0.9)";
-        ctx.fillRect(0, 23, w, 1);
-        const lbl = "NOTICIAS";
-        ctx.font = `800 9.5px ${FONT}`;
-        const lw = ctx.measureText(lbl).width + 16;
-        ctx.fillStyle = C.amber;
-        ctx.fillRect(0, 0, lw, 23);
-        ctx.fillStyle = "#1a1200";
-        ctx.fillText(lbl, 8, 15);
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(lw, 0, w - lw, 23);
-        ctx.clip();
-        ctx.font = `600 11px ${FONT}`;
-        const crawl = NEWS.map((n) => `${n}   ·   `).join("");
-        const cw2 = ctx.measureText(crawl).width;
-        const off = (t / 22) % cw2;
-        ctx.fillStyle = "rgba(255,236,200,0.92)";
-        ctx.fillText(crawl + crawl, lw + 8 - off, 15.5);
-        ctx.restore();
-      });
-    }
+    // 04 · Oro: noticias del mundo como eventos de TradingView
+    tvScene(get(3), {
+      seed: 4262,
+      start: 4231,
+      tick: 0.1,
+      dec: 2,
+      noise: 0.9,
+      side: "buy",
+      symbol: "XAUUSD · 1",
+      script: "QuanTrade · Oro",
+      spread: 0.3,
+      axisStep: 5,
+      session: [12, 70],
+      revealFrom: 30,
+      boxBars: 11,
+      barMs: 140,
+      path: [
+        [12, 4],
+        [10, -6],
+        [8, 3],
+        [6, -2],
+        [5, 9, "b:win", "news:Fed · Mantiene las tasas sin cambios"],
+        [9, 7],
+        [6, -4],
+        [5, -9, "s:win", "news:EE. UU. · Empleo por encima de lo esperado"],
+        [9, -8],
+        [7, 3],
+        [5, 10, "b:loss", "news:Medio Oriente · Sube la tensión"],
+        [6, -9],
+        [6, 2],
+        [5, 11, "b:win", "news:Bancos centrales · Compras récord de oro"],
+        [10, 9],
+      ],
+    });
 
-    // 05 · Petróleo: zonas de oferta y demanda que se encienden al tocarlas
-    {
-      const cv = get(4);
-      const m = market({ seed: 955, price: 68.42, vol: 0.0012, tick: 0.01, n: 48 });
-      const o = { accent: "#C9CED6", fmt: fmtP(2), padTop: 30, noSignals: true };
-      scene(cv, 200, (ctx, w, h, t, ticks) => {
-        for (let i = 0; i < ticks; i++) m.tick();
-        ctx.clearRect(0, 0, w, h);
-        const hiB = m.bars.reduce((a, b) => (b.h > a.h ? b : a));
-        const loB = m.bars.reduce((a, b) => (b.l < a.l ? b : a));
-        const span = hiB.h - loB.l;
-        const zones = [
-          { a: hiB.h, b: hiB.h - span * 0.12, name: "Oferta", col: "239,68,68" },
-          { a: loB.l + span * 0.12, b: loB.l, name: "Demanda", col: "34,197,94" },
-        ];
-        const last = m.bars[m.bars.length - 1];
-        o.under = (g) => {
-          zones.forEach((z) => {
-            const touch = last.h >= z.b && last.l <= z.a;
-            const glow = touch ? 0.22 + 0.12 * Math.sin(t / 140) : 0.1;
-            ctx.fillStyle = `rgba(${z.col},${glow})`;
-            ctx.fillRect(0, g.Y(z.a), g.w - g.axisW, g.Y(z.b) - g.Y(z.a));
-            ctx.strokeStyle = `rgba(${z.col},${touch ? 0.9 : 0.4})`;
-            ctx.strokeRect(0.5, g.Y(z.a) + 0.5, g.w - g.axisW - 1, g.Y(z.b) - g.Y(z.a));
-            ctx.fillStyle = `rgba(${z.col},0.95)`;
-            ctx.font = `700 10px ${FONT}`;
-            ctx.fillText(touch ? `${z.name} · tocada` : z.name, 6, g.Y(z.a) + 12);
-          });
-        };
-        terminal(ctx, w, h, m, Object.assign(o, { noClear: true }));
-        chip(ctx, 8, 6, "Zonas", "#fff", "rgba(201,206,214,0.25)");
-      });
-    }
+    // 05 · Petróleo: zonas de oferta y demanda con la herramienta de rectángulo
+    tvScene(get(4), {
+      seed: 6842,
+      start: 68.1,
+      tick: 0.01,
+      dec: 2,
+      noise: 0.035,
+      side: "sell",
+      symbol: "CL1! · 1 · NYMEX",
+      script: "QuanTrade · Petróleo",
+      spread: 0.02,
+      axisStep: 0.2,
+      zoneBand: 0.12,
+      session: [8, 74],
+      revealFrom: 30,
+      boxBars: 11,
+      barMs: 140,
+      path: [
+        [10, 0.1],
+        [9, 0.55, "zone:supply"],
+        [8, -0.5],
+        [7, -0.3, "zone:demand"],
+        [7, 0.42],
+        [5, 0.22, "s:win"],
+        [9, -0.6],
+        [5, -0.08, "b:win"],
+        [8, 0.5],
+        [5, 0.2, "s:win"],
+        [8, -0.45],
+        [6, -0.2, "b:loss"],
+        [8, -0.3],
+      ],
+    });
 
-    // 06 · Libra: sesiones de Asia y Londres, caja de Asia y ruptura en Londres
-    {
-      const cv = get(5);
-      const m = market({ seed: 966, price: 1.2745, vol: 0.0004, tick: 0.0001, n: 48 });
-      const o = { accent: "#9AA7FF", fmt: fmtP(4), padTop: 30, noSignals: true };
-      const DAY = 30;
-      const ASIA = 12;
-      scene(cv, 200, (ctx, w, h, t, ticks) => {
-        for (let i = 0; i < ticks; i++) m.tick();
-        ctx.clearRect(0, 0, w, h);
-        o.under = (g) => {
-          let i = 0;
-          while (i < m.bars.length) {
-            const ph = m.bars[i].id % DAY;
-            if (ph < ASIA) {
-              let j = i;
-              while (j < m.bars.length && m.bars[j].id % DAY < ASIA) j++;
-              const seg = m.bars.slice(i, j);
-              const bh = Math.max(...seg.map((b) => b.h));
-              const bl = Math.min(...seg.map((b) => b.l));
-              const x0 = g.X(i) - g.cw / 2;
-              const x1 = g.X(j - 1) + g.cw / 2;
-              ctx.fillStyle = "rgba(154,167,255,0.08)";
-              ctx.fillRect(x0, g.Y(bh), x1 - x0, g.Y(bl) - g.Y(bh));
-              ctx.strokeStyle = "rgba(154,167,255,0.6)";
-              ctx.setLineDash([3, 3]);
-              ctx.strokeRect(x0 + 0.5, g.Y(bh) + 0.5, x1 - x0 - 1, g.Y(bl) - g.Y(bh));
-              ctx.setLineDash([]);
-              ctx.fillStyle = "rgba(154,167,255,0.9)";
-              ctx.font = `700 9.5px ${FONT}`;
-              ctx.fillText("Asia", x0 + 4, g.Y(bh) - 4);
-              if (j < m.bars.length) {
-                const xl = g.X(j) - g.cw / 2;
-                ctx.strokeStyle = "rgba(255,255,255,0.35)";
-                ctx.beginPath();
-                ctx.moveTo(xl, g.top);
-                ctx.lineTo(xl, g.bottom);
-                ctx.stroke();
-                ctx.fillStyle = "rgba(255,255,255,0.75)";
-                ctx.fillText("Londres", xl + 4, g.top + 10);
-                // primera vela que rompe la caja
-                for (let q = j; q < Math.min(m.bars.length, j + 12); q++) {
-                  const b = m.bars[q];
-                  if (b.c > bh || b.c < bl) {
-                    const up = b.c > bh;
-                    ctx.fillStyle = up ? C.buy : C.sell;
-                    const y = up ? g.Y(b.l) + 9 : g.Y(b.h) - 9;
-                    ctx.beginPath();
-                    ctx.moveTo(g.X(q), y + (up ? -5 : 5));
-                    ctx.lineTo(g.X(q) + 5, y + (up ? 4 : -4));
-                    ctx.lineTo(g.X(q) - 5, y + (up ? 4 : -4));
-                    ctx.fill();
-                    break;
-                  }
-                }
-              }
-              i = j;
-            } else i++;
-          }
-        };
-        terminal(ctx, w, h, m, Object.assign(o, { noClear: true }));
-        const ph = m.bars[m.bars.length - 1].id % DAY;
-        chip(ctx, 8, 6, ph < ASIA ? "Sesión de Asia" : "Sesión de Londres", "#fff", ph < ASIA ? "rgba(154,167,255,0.35)" : "rgba(187, 28, 25,0.55)");
-      });
-    }
+    // 06 · Libra: caja de la sesión de Asia y ruptura en Londres
+    tvScene(get(5), {
+      seed: 12745,
+      start: 1.2731,
+      tick: 0.00001,
+      dec: 5,
+      noise: 0.00011,
+      side: "buy",
+      symbol: "GBPUSD · 1 · FX",
+      script: "QuanTrade · Libra",
+      spread: 0.00012,
+      axisStep: 0.0005,
+      session: [0, 0],
+      revealFrom: 24,
+      boxBars: 11,
+      barMs: 140,
+      path: [
+        [8, -0.0008],
+        [16, 0.0002, "", "asia"],
+        [4, 0.0016, "b:win", "london"],
+        [12, 0.0018],
+        [8, -0.0006],
+        [16, -0.0002, "", "asia"],
+        [4, -0.0017, "s:win", "london"],
+        [12, -0.0014],
+        [10, 0.0003],
+      ],
+    });
   }
 
   /* ───────── Conexión viva: circuito de fondo, arranque, haces de datos y barrido de seguridad ───────── */
