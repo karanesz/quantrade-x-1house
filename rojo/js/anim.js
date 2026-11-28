@@ -297,7 +297,7 @@
     if (mkt) {
       const sp = $$("span", mkt);
       const clock = $(".clock", mkt);
-      const clocks = ["09:30 NY", "09:30 NY"];
+      const clocks = ["24/7", "09:30 NY", "09:30 NY"];
       let i = 0;
       every(mkt, 1800, () => {
         sp.forEach((s, j) => s.classList.toggle("on", j === i));
@@ -559,7 +559,7 @@
 
   /* ───────── Los seis scripts: cada uno con su gráfico en bucle ───────── */
   function scripts() {
-    const ACC = [C.blue2, C.blue1, C.amber, C.amber, "#C9CED6", "#9AA7FF"];
+    const ACC = [C.blue2, C.blue1, "#e5e5e6", C.amber, "#C9CED6", "#9AA7FF"];
     $$("canvas[data-scr]").forEach((cv) => {
       const k = Number(cv.dataset.scr);
       const r = rng(300 + k * 17);
@@ -568,12 +568,12 @@
       const amp = [3, 2.6, 3.4, 3, 2.4, 2][k];
       for (let i = 0; i < 40; i++) {
         const o = p;
-        const c = p + Math.sin(i / (4 + k)) * amp * 0.6 + (r() - 0.48) * amp;
+        const c = p + Math.sin(i / (3.2 + k * 0.9) + k) * amp * 0.9 + (r() - 0.5) * amp - (k === 2 && i > 18 ? amp * 0.6 : 0) + (k === 1 && i > 8 && i < 16 ? amp * 0.8 : 0);
         bars.push({ o, c, h: Math.max(o, c) + r() * amp * 0.6, l: Math.min(o, c) - r() * amp * 0.6 });
         p = c;
       }
       const sig = 22 + (k % 3) * 3;
-      const dir = bars[sig + 1].c > bars[sig].c ? 1 : -1;
+      const dir = k === 2 ? -1 : k === 1 ? 1 : bars[sig + 1].c > bars[sig].c ? 1 : -1;
       const offset = k * 0.7;
       loop(cv, (now) => {
         const { ctx, w, h } = fit(cv);
@@ -591,6 +591,27 @@
           ctx.moveTo(0, (h / 4) * g);
           ctx.lineTo(w, (h / 4) * g);
           ctx.stroke();
+        }
+        if (k === 1) {
+          // la apertura del Nasdaq
+          const xo = 8 * cw;
+          ctx.strokeStyle = "rgba(229, 83, 74,0.7)";
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.moveTo(xo, 4);
+          ctx.lineTo(xo, h - 4);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.font = `700 10px ${FONT}`;
+          ctx.fillStyle = "rgba(229, 83, 74,0.9)";
+          ctx.textAlign = "left";
+          ctx.fillText("09:30", xo + 4, 14);
+        }
+        if (k === 2) {
+          ctx.font = `700 10px ${FONT}`;
+          ctx.fillStyle = "rgba(239,68,68,0.9)";
+          ctx.textAlign = "left";
+          ctx.fillText("Ventas", 6, 14);
         }
         vis.forEach((b, i) => {
           const x = i * cw + cw / 2;

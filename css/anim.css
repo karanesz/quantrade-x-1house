@@ -979,3 +979,11 @@
 .bar nav a {
   padding: 8px 11px;
 }
+
+.bar {
+  padding-right: 12px;
+}
+.bar {
+  width: max-content;
+  max-width: calc(100vw - 32px);
+}
