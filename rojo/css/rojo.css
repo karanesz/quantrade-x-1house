@@ -73,6 +73,9 @@ body {
 .bar {
   background: rgba(18, 13, 13, 0.82);
 }
+.rows .tp dd {
+  color: #fb7701;
+}
 .seg button[aria-pressed="true"],
 .adv span.on {
   box-shadow: 0 4px 16px -4px rgba(187, 28, 25, 0.8);

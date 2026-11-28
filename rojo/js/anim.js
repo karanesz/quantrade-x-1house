@@ -119,9 +119,9 @@
           [
             [e, "#F5F3FF", []],
             [e - 6, C.sell, [3, 3]],
-            [e + 5, C.blue2, [2, 3]],
-            [e + 9, C.blue2, [2, 3]],
-            [e + 13, C.blue2, [2, 3]],
+            [e + 5, "#FB7701", [2, 3]],
+            [e + 9, "#FB7701", [2, 3]],
+            [e + 13, "#FB7701", [2, 3]],
           ].forEach(([v, col, d]) => {
             ctx.strokeStyle = col;
             ctx.setLineDash(d);
@@ -632,9 +632,9 @@
             [
               [e, "#F5F3FF", []],
               [e - dir * rk, C.sell, [3, 3]],
-              [e + dir * rk, C.blue2, [2, 3]],
-              [e + dir * rk * 1.9, C.blue2, [2, 3]],
-              [e + dir * rk * 3, C.blue2, [2, 3]],
+              [e + dir * rk, "#FB7701", [2, 3]],
+              [e + dir * rk * 1.9, "#FB7701", [2, 3]],
+              [e + dir * rk * 3, "#FB7701", [2, 3]],
             ].forEach(([v, col, d]) => {
               ctx.strokeStyle = col;
               ctx.setLineDash(d);

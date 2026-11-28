@@ -565,9 +565,9 @@ void main(){
           const levels = [
             { v: entry, col: "#F5F3FF", lbl: "Entrada", dash: [] },
             { v: stop, col: C.sell, lbl: "Stop", dash: [5, 4] },
-            { v: tps[0], col: C.blue2, lbl: "Objetivo 1", dash: [2, 4] },
-            { v: tps[1], col: C.blue2, lbl: "Objetivo 2", dash: [2, 4] },
-            { v: tps[2], col: C.blue2, lbl: "Objetivo 3", dash: [2, 4] },
+            { v: tps[0], col: "#FB7701", lbl: "Objetivo 1", dash: [2, 4] },
+            { v: tps[1], col: "#FB7701", lbl: "Objetivo 2", dash: [2, 4] },
+            { v: tps[2], col: "#FB7701", lbl: "Objetivo 3", dash: [2, 4] },
           ];
           levels.forEach((L, i) => {
             const a = ease((el - 2.5 - i * 0.18) / 0.6);
