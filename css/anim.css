@@ -1385,3 +1385,7 @@
   background: #ffffff;
   border-color: rgba(255, 255, 255, 0.2);
 }
+
+.scrViz--flow {
+  background: #07090d;
+}

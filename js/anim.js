@@ -1887,6 +1887,455 @@
     });
   }
 
+  /* ───────── Davinci Flow (terminal oscuro de QuanTrade) aplicado a la libra ─────────
+     Velas de 15 s que entran en vivo, defensas marcadas en el gráfico, histograma MCI abajo y,
+     al lado, el panel: estado del mercado, Market Control Index, radar de 8 ejes y matriz temporal. */
+  function flowScene(cv, cfg) {
+    const BUY = "#2ec4a6";
+    const SELL = "#f26b4f";
+    const AMBER = "#f0b429";
+    const BG = "#07090d";
+    const PANEL = "#0d1118";
+    const GRID = "#141a23";
+    const TXT = "#c9d1dd";
+    const MUTED = "#6f7a8c";
+    const r = rng(cfg.seed);
+    const fmt = fmtEU(cfg.dec);
+    const round = (v) => Math.round(v / cfg.tick) * cfg.tick;
+    const bars = [];
+    let p = cfg.start;
+    let vol = cfg.noise;
+    let drift = 0;
+    const pushBar = () => {
+      if (r() < 0.04) drift = (r() - 0.5) * cfg.noise * 0.9;
+      vol = clamp(vol * (0.9 + r() * 0.22), cfg.noise * 0.5, cfg.noise * 2.4);
+      const o = p;
+      let h = o;
+      let l = o;
+      for (let k = 0; k < 6; k++) {
+        p += drift / 6 + (r() - 0.5) * vol;
+        h = Math.max(h, p);
+        l = Math.min(l, p);
+      }
+      h += r() * vol * 0.5;
+      l -= r() * vol * 0.5;
+      const b = { o: round(o), h: round(h), l: round(l), c: round(p), mci: 0, def: null };
+      // índice de control: agresión de la vela suavizada
+      const prev = bars.length ? bars[bars.length - 1].mci : 0;
+      b.mci = clamp(prev * 0.6 + ((b.c - b.o) / (cfg.noise * 1.2)) * 40 + (r() - 0.5) * 18, -100, 100);
+      bars.push(b);
+      if (bars.length > 400) bars.shift();
+      return b;
+    };
+    for (let i = 0; i < 90; i++) pushBar();
+    const VIEW = cfg.view || 64;
+    const radarB = Array.from({ length: 8 }, () => 0.35 + r() * 0.4);
+    const radarS = Array.from({ length: 8 }, () => 0.3 + r() * 0.4);
+    const radarBt = radarB.slice();
+    const radarSt = radarS.slice();
+    const COLS = ["1 s", "5 s", "15 s", "1 min", "5 min"];
+    const ROWS = ["Agresión", "OFI", "True OFI", "MLOFI", "Δ medio", "Velocidad"];
+    const events = [];
+    const mat = ROWS.map(() => COLS.map(() => Math.round((r() - 0.5) * 140)));
+    let acc = 0;
+    let last = 0;
+    let mciShow = 0;
+    let clock = cfg.clock0;
+    let since = cfg.clock0;
+    let state = "EQUILIBRIO";
+    const STATES2 = {
+      EQUILIBRIO: ["EQUILIBRIO", "Actividad sin dominio claro de ningún lado."],
+      UP: ["EXPANSIÓN ALCISTA", "Compradores empujan y el precio acepta arriba."],
+      DOWN: ["EXPANSIÓN BAJISTA", "Vendedores empujan y el precio acepta abajo."],
+    };
+    const hhmmss = (s) => [Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60, s % 60].map((v) => String(v).padStart(2, "0")).join(":");
+    const BAR_MS = cfg.barMs || 420;
+
+    loop(cv, (now) => {
+      const dt = last ? Math.min(80, now - last) : 16;
+      last = now;
+      if (!reduced) acc += dt;
+      while (acc > BAR_MS) {
+        acc -= BAR_MS;
+        const b = pushBar();
+        clock += 15;
+        // defensas: una zona que el flujo sostiene, marcada en la vela
+        const lastDef = bars.slice(-14, -1).some((x) => x.def);
+        if (!lastDef && r() < 0.09) {
+          const up = b.mci > 0;
+          b.def = { up, n: 1 + Math.floor(r() * 9) };
+        }
+        if (Math.abs(b.mci) > 42 && r() < 0.5) {
+          const buy = b.mci > 0;
+          const n = 10 + Math.floor(r() * 45);
+          const lv = 4 + Math.floor(r() * 12);
+          events.unshift({ t: clock, buy, txt: `Barrido ${buy ? "comprador" : "vendedor"} de ${n} contratos por ${lv} precios` });
+          if (events.length > 4) events.pop();
+        }
+        const m = b.mci;
+        const nst = m > 34 ? "UP" : m < -34 ? "DOWN" : "EQUILIBRIO";
+        if (nst !== state) {
+          state = nst;
+          since = clock;
+        }
+        for (let k = 0; k < 8; k++) {
+          radarBt[k] = clamp(0.42 + m / 260 + (r() - 0.5) * 0.5, 0.12, 0.96);
+          radarSt[k] = clamp(0.42 - m / 260 + (r() - 0.5) * 0.5, 0.12, 0.96);
+        }
+        mat.forEach((row, i) =>
+          row.forEach((v, j) => {
+            const target = m * (0.4 + j * 0.15) + (r() - 0.5) * 90;
+            row[j] = Math.round(clamp(v * 0.55 + target * 0.45, -99, 99));
+          }),
+        );
+      }
+      for (let k = 0; k < 8; k++) {
+        radarB[k] = lerp(radarB[k], radarBt[k], 0.06);
+        radarS[k] = lerp(radarS[k], radarSt[k], 0.06);
+      }
+      const cur = bars[bars.length - 1];
+      mciShow = lerp(mciShow, cur.mci, 0.08);
+
+      const { ctx, w, h } = fit(cv);
+      const s = clamp(w / 520, 0.72, 1.6);
+      const f = (px, wt = 500, mono = false) => `${wt} ${px * s}px ${mono ? '"JetBrains Mono", ui-monospace, Consolas, monospace' : '-apple-system, "Segoe UI", Roboto, sans-serif'}`;
+      ctx.fillStyle = BG;
+      ctx.fillRect(0, 0, w, h);
+
+      // ── gráfico ──
+      const panelW = Math.round(w * 0.36);
+      const chartW = w - panelW;
+      const axisW = 44 * s;
+      const top = 22 * s;
+      const timeH = 14 * s;
+      const mciH = 34 * s;
+      const plotW = chartW - axisW;
+      const plotB = h - timeH - mciH - 4 * s;
+      const startI = Math.max(0, bars.length - VIEW + 6);
+      const vis = bars.slice(startI);
+      let lo = Infinity;
+      let hi = -Infinity;
+      vis.forEach((b) => {
+        lo = Math.min(lo, b.l);
+        hi = Math.max(hi, b.h);
+      });
+      const pad = (hi - lo) * 0.1;
+      lo -= pad;
+      hi += pad;
+      const cw = plotW / VIEW;
+      const X = (i) => (i - startI) * cw + cw / 2;
+      const Y = (v) => top + (1 - (v - lo) / (hi - lo)) * (plotB - top);
+      // retícula
+      ctx.strokeStyle = GRID;
+      ctx.lineWidth = 1;
+      const stepP = cfg.axisStep;
+      let st2 = stepP;
+      while (((plotB - top) / ((hi - lo) / st2)) < 22 * s) st2 *= 2;
+      ctx.font = f(8, 500, true);
+      ctx.textAlign = "left";
+      for (let v = Math.ceil(lo / st2) * st2; v < hi; v += st2) {
+        const y = Math.round(Y(v)) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(plotW, y);
+        ctx.stroke();
+        ctx.fillStyle = MUTED;
+        if (Math.abs(y - Y(bars[bars.length - 1].c)) > 12 * s) ctx.fillText(fmt(v), plotW + 5 * s, y + 3 * s);
+      }
+      // velas
+      vis.forEach((b, k) => {
+        const i = startI + k;
+        const x = X(i);
+        const up = b.c >= b.o;
+        const col = up ? BUY : SELL;
+        ctx.strokeStyle = col;
+        ctx.beginPath();
+        ctx.moveTo(x, Y(b.h));
+        ctx.lineTo(x, Y(b.l));
+        ctx.stroke();
+        const bw = Math.max(1.5, cw * 0.66);
+        const y1 = Y(Math.max(b.o, b.c));
+        ctx.fillStyle = col;
+        ctx.fillRect(x - bw / 2, y1, bw, Math.max(1, Y(Math.min(b.o, b.c)) - y1));
+      });
+      // defensas activas
+      const defs = vis.filter((b) => b.def);
+      const labeled = defs.slice(-2);
+      vis.forEach((b, k) => {
+        if (!b.def) return;
+        const i = startI + k;
+        const x = X(i);
+        const y = b.def.up ? Y(b.l) + 6 * s : Y(b.h) - 6 * s;
+        const col = b.def.up ? BUY : SELL;
+        ctx.strokeStyle = col;
+        ctx.fillStyle = BG;
+        ctx.beginPath();
+        ctx.arc(x, y, 3 * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (!labeled.includes(b)) return;
+        const lbl = `DEFENSA ${b.def.up ? "C" : "V"} ${String(b.def.n).padStart(2, "0")} · activo`;
+        ctx.font = f(6.5, 600, true);
+        const tw = ctx.measureText(lbl).width + 8 * s;
+        const lx = Math.min(x + 6 * s, plotW - tw - 2);
+        ctx.fillStyle = "rgba(7,9,13,0.92)";
+        roundRect(ctx, lx, y - 6 * s, tw, 12 * s, 2 * s);
+        ctx.fill();
+        ctx.strokeStyle = col;
+        ctx.stroke();
+        ctx.fillStyle = TXT;
+        ctx.fillText(lbl, lx + 4 * s, y + 2.5 * s);
+      });
+      // precio actual
+      const ly = Y(cur.c);
+      ctx.strokeStyle = "rgba(201,209,221,0.35)";
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(0, ly);
+      ctx.lineTo(plotW, ly);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = cur.c >= cur.o ? BUY : SELL;
+      roundRect(ctx, plotW + 1, ly - 7 * s, axisW - 2, 14 * s, 2 * s);
+      ctx.fill();
+      ctx.fillStyle = BG;
+      ctx.font = f(8, 700, true);
+      ctx.fillText(fmt(cur.c), plotW + 5 * s, ly + 3 * s);
+      // cabecera del gráfico
+      ctx.fillStyle = TXT;
+      ctx.font = f(8.5, 700);
+      ctx.fillText(cfg.symbol, 8 * s, 12 * s);
+      const sw = ctx.measureText(cfg.symbol).width;
+      ctx.fillStyle = AMBER;
+      ctx.font = f(7.5, 700, true);
+      ctx.fillText("REPLAY ▶ 1×", 14 * s + sw, 12 * s);
+      ctx.fillStyle = MUTED;
+      ctx.font = f(7, 500, true);
+      const chg = cur.c - bars[Math.max(0, bars.length - 60)].c;
+      ctx.fillText(`O ${fmt(cur.o)}  H ${fmt(cur.h)}  L ${fmt(cur.l)}  C ${fmt(cur.c)}`, 8 * s, top + 4 * s);
+      ctx.fillStyle = chg >= 0 ? BUY : SELL;
+      ctx.fillText(`${chg >= 0 ? "+" : ""}${fmt(chg)}`, 8 * s + ctx.measureText(`O ${fmt(cur.o)}  H ${fmt(cur.h)}  L ${fmt(cur.l)}  C ${fmt(cur.c)}  `).width, top + 4 * s);
+      // MCI abajo
+      const my0 = plotB + 4 * s;
+      const mMid = my0 + mciH / 2;
+      ctx.strokeStyle = GRID;
+      ctx.beginPath();
+      ctx.moveTo(0, my0 + 0.5);
+      ctx.lineTo(chartW, my0 + 0.5);
+      ctx.stroke();
+      ctx.fillStyle = MUTED;
+      ctx.font = f(6.5, 600);
+      ctx.fillText("Davinci Flow · MCI", 6 * s, my0 + 8 * s);
+      vis.forEach((b, k) => {
+        const x = X(startI + k);
+        const hh = (b.mci / 100) * (mciH / 2 - 2);
+        ctx.fillStyle = b.mci >= 0 ? "rgba(46,196,166,0.85)" : "rgba(242,107,79,0.85)";
+        ctx.fillRect(x - Math.max(1, cw * 0.3), Math.min(mMid, mMid - hh), Math.max(1.5, cw * 0.6), Math.abs(hh));
+      });
+      ctx.strokeStyle = "rgba(240,180,41,0.8)";
+      ctx.beginPath();
+      vis.forEach((b, k) => {
+        const x = X(startI + k);
+        const sm = (vis[Math.max(0, k - 1)].mci + b.mci + vis[Math.max(0, k - 2)].mci) / 3;
+        const y = mMid - (sm / 100) * (mciH / 2 - 2);
+        k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+      });
+      ctx.stroke();
+      // eje de tiempo
+      ctx.fillStyle = MUTED;
+      ctx.font = f(7, 500, true);
+      ctx.textAlign = "center";
+      vis.forEach((b, k) => {
+        const tsec = clock - (vis.length - 1 - k) * 15;
+        if (tsec % 300) return;
+        ctx.fillText(hhmmss(tsec).slice(0, 5), X(startI + k), h - 4 * s);
+      });
+      ctx.textAlign = "left";
+
+      // ── panel Davinci Flow ──
+      const px = chartW;
+      ctx.fillStyle = PANEL;
+      ctx.fillRect(px, 0, panelW, h);
+      ctx.strokeStyle = "#1c2330";
+      ctx.beginPath();
+      ctx.moveTo(px + 0.5, 0);
+      ctx.lineTo(px + 0.5, h);
+      ctx.stroke();
+      const x0 = px + 8 * s;
+      const pw = panelW - 16 * s;
+      let y = 15 * s;
+      ctx.font = f(12, 700);
+      ctx.fillStyle = TXT;
+      ctx.fillText("DAVINCI ", x0, y);
+      ctx.fillStyle = AMBER;
+      ctx.fillText("FLOW", x0 + ctx.measureText("DAVINCI ").width, y);
+      ctx.font = f(7.5, 700, true);
+      ctx.textAlign = "right";
+      ctx.fillText(hhmmss(clock), x0 + pw, y);
+      ctx.textAlign = "left";
+      y += 10 * s;
+      ctx.fillStyle = MUTED;
+      ctx.font = f(6.5, 500);
+      ctx.fillText(cfg.market, x0, y);
+      // estado del mercado
+      y += 7 * s;
+      const sbH = 30 * s;
+      ctx.fillStyle = "#121824";
+      roundRect(ctx, x0, y, pw, sbH, 3 * s);
+      ctx.fill();
+      ctx.fillStyle = state === "UP" ? BUY : state === "DOWN" ? SELL : "#8a96aa";
+      ctx.fillRect(x0, y, 2 * s, sbH);
+      ctx.fillStyle = TXT;
+      ctx.font = f(9.5, 600);
+      ctx.fillText(STATES2[state][0], x0 + 7 * s, y + 11 * s);
+      ctx.fillStyle = MUTED;
+      ctx.font = f(6, 500);
+      ctx.fillText(`desde las ${hhmmss(since).slice(0, 5)}`, x0 + 7 * s, y + 19 * s);
+      ctx.fillStyle = TXT;
+      let desc = STATES2[state][1];
+      ctx.font = f(6, 500);
+      while (ctx.measureText(desc).width > pw - 12 * s && desc.length > 6) desc = desc.slice(0, -2);
+      ctx.fillText(desc === STATES2[state][1] ? desc : `${desc}…`, x0 + 7 * s, y + 26.5 * s);
+      // market control index
+      y += sbH + 11 * s;
+      ctx.fillStyle = MUTED;
+      ctx.font = f(6, 600);
+      ctx.fillText("MARKET CONTROL INDEX", x0, y);
+      y += 14 * s;
+      const mv = Math.round(mciShow);
+      ctx.fillStyle = mv >= 0 ? BUY : SELL;
+      ctx.font = f(15, 700);
+      const mtxt = `${mv >= 0 ? "+" : ""}${mv}`;
+      ctx.fillText(mtxt, x0, y);
+      const bx = x0 + 34 * s;
+      const bwid = pw - 34 * s;
+      ctx.fillStyle = "#1a2130";
+      roundRect(ctx, bx, y - 13 * s, bwid, 4 * s, 2 * s);
+      ctx.fill();
+      const cx = bx + bwid / 2 + (mciShow / 100) * (bwid / 2);
+      ctx.fillStyle = mv >= 0 ? BUY : SELL;
+      roundRect(ctx, cx - 6 * s, y - 13.5 * s, 12 * s, 5 * s, 2.5 * s);
+      ctx.fill();
+      ctx.fillStyle = TXT;
+      ctx.font = f(6, 500);
+      ctx.fillText(mv > 15 ? "Compradores controlan" : mv < -15 ? "Vendedores controlan" : "Sin control claro", bx, y);
+      // radar de 8 ejes
+      y += 8 * s;
+      const rad = Math.min(pw * 0.3, 31 * s);
+      const rcx = x0 + pw / 2;
+      const rcy = y + rad + 6 * s;
+      ctx.strokeStyle = "#232b3a";
+      for (let ring = 1; ring <= 3; ring++) {
+        ctx.beginPath();
+        for (let k = 0; k <= 8; k++) {
+          const a = -Math.PI / 2 + (k * Math.PI * 2) / 8;
+          const rr = (rad * ring) / 3;
+          k ? ctx.lineTo(rcx + Math.cos(a) * rr, rcy + Math.sin(a) * rr) : ctx.moveTo(rcx + Math.cos(a) * rr, rcy + Math.sin(a) * rr);
+        }
+        ctx.stroke();
+      }
+      const poly = (vals, col, fill) => {
+        ctx.beginPath();
+        vals.forEach((v, k) => {
+          const a = -Math.PI / 2 + (k * Math.PI * 2) / 8;
+          const xx = rcx + Math.cos(a) * rad * v;
+          const yy = rcy + Math.sin(a) * rad * v;
+          k ? ctx.lineTo(xx, yy) : ctx.moveTo(xx, yy);
+        });
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      };
+      poly(radarS, SELL, "rgba(242,107,79,0.16)");
+      poly(radarB, BUY, "rgba(46,196,166,0.2)");
+      const AX = ["AGRESIÓN", "TRUE OFI", "DEFENSA", "ICEBERGS", "COLAS", "IMPACTO", "ACEPTACIÓN", "VELOCIDAD"];
+      ctx.font = f(5.2, 600);
+      ctx.fillStyle = MUTED;
+      AX.forEach((lbl, k) => {
+        const a = -Math.PI / 2 + (k * Math.PI * 2) / 8;
+        const ca = Math.cos(a);
+        ctx.textAlign = Math.abs(ca) < 0.2 ? "center" : ca > 0 ? "left" : "right";
+        ctx.fillText(lbl, rcx + ca * (rad + 4 * s), rcy + Math.sin(a) * (rad + 5 * s) + 2 * s);
+      });
+      ctx.textAlign = "left";
+      // matriz temporal
+      y = rcy + rad + 12 * s;
+      ctx.fillStyle = MUTED;
+      ctx.font = f(6, 600);
+      ctx.fillText("MATRIZ TEMPORAL", x0, y);
+      y += 4 * s;
+      const lblW = 30 * s;
+      const cellW = (pw - lblW) / COLS.length;
+      const cellH = 10 * s;
+      ctx.font = f(5.2, 500, true);
+      ctx.textAlign = "center";
+      COLS.forEach((c, j) => ctx.fillText(c, x0 + lblW + cellW * j + cellW / 2, y + 5 * s));
+      y += 7 * s;
+      ROWS.forEach((rw, i) => {
+        if (y + cellH > h - 16 * s) return;
+        ctx.textAlign = "left";
+        ctx.fillStyle = TXT;
+        ctx.font = f(5.6, 500);
+        ctx.fillText(rw, x0, y + 6.5 * s);
+        ctx.textAlign = "center";
+        ctx.font = f(5.6, 600, true);
+        mat[i].forEach((v, j) => {
+          const a = 0.18 + (Math.abs(v) / 99) * 0.55;
+          ctx.fillStyle = v >= 0 ? `rgba(46,196,166,${a})` : `rgba(242,107,79,${a})`;
+          ctx.fillRect(x0 + lblW + cellW * j + 0.5, y, cellW - 1, cellH - 1);
+          ctx.fillStyle = TXT;
+          ctx.fillText(`${v > 0 ? "+" : ""}${v}`, x0 + lblW + cellW * j + cellW / 2, y + 6.5 * s);
+        });
+        y += cellH;
+      });
+      ctx.textAlign = "left";
+      // línea de tiempo de eventos
+      y += 9 * s;
+      if (y < h - 30 * s) {
+        ctx.fillStyle = MUTED;
+        ctx.font = f(6, 600);
+        ctx.fillText("TIMELINE DE EVENTOS", x0, y);
+        y += 3 * s;
+        events.forEach((ev) => {
+          if (y + 10 * s > h - 16 * s) return;
+          y += 9 * s;
+          ctx.fillStyle = ev.buy ? BUY : SELL;
+          ctx.beginPath();
+          ctx.arc(x0 + 2 * s, y - 2 * s, 2 * s, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = MUTED;
+          ctx.font = f(5.4, 500, true);
+          ctx.fillText(hhmmss(ev.t), x0 + 6 * s, y);
+          const tx0 = x0 + 9 * s + ctx.measureText("00:00:00").width;
+          ctx.fillStyle = TXT;
+          ctx.font = f(5.6, 500);
+          let tx = ev.txt;
+          const room = x0 + pw - tx0;
+          while (ctx.measureText(tx).width > room && tx.length > 6) tx = tx.slice(0, -2);
+          ctx.fillText(tx === ev.txt ? tx : `${tx}…`, tx0, y);
+        });
+      }
+      // dominio de la subasta
+      const dy = h - 12 * s;
+      const buyPct = clamp(50 + mciShow / 6, 5, 95);
+      ctx.fillStyle = BUY;
+      ctx.fillRect(x0, dy, (pw * buyPct) / 100, 3 * s);
+      ctx.fillStyle = SELL;
+      ctx.fillRect(x0 + (pw * buyPct) / 100, dy, pw - (pw * buyPct) / 100, 3 * s);
+      ctx.font = f(5.6, 600, true);
+      ctx.fillStyle = BUY;
+      ctx.fillText(`compra ${buyPct.toFixed(1).replace(".", ",")} %`, x0, dy + 9 * s);
+      ctx.fillStyle = SELL;
+      ctx.textAlign = "right";
+      ctx.fillText(`${(100 - buyPct).toFixed(1).replace(".", ",")} % venta`, x0 + pw, dy + 9 * s);
+      ctx.textAlign = "left";
+    });
+  }
+
   /* ───────── Los seis scripts: cada uno con su propia escena ───────── */
   function scripts() {
     const cvs = $$("canvas[data-scr]");
@@ -2105,52 +2554,19 @@
       ],
     });
 
-    // 06 · Libra: como el indicador real (GBPUSD 5 min, banda clara que sigue el precio y etiquetas BUY / SELL)
-    tvScene(get(5), {
-      seed: 13384,
-      start: 1.3331,
-      tick: 0.00001,
-      dec: 5,
-      noise: 0.00042,
-      side: "buy",
-      tags: true,
-      band: true,
-      grayBg: true,
-      replay: true,
-      noFlag: true,
-      solidButtons: true,
-      qty: "1K",
-      indCount: 5,
-      view: 110,
-      symbol: "Libra esterlina/Dólar estadounidense · 5 · FXCM",
-      script: "QuanTrade · Libra",
-      spread: 0,
+    // 06 · Libra: en el terminal Davinci Flow (velas de 15 s, defensas, MCI y panel de lectura del flujo)
+    flowScene(get(5), {
+      seed: 61338,
+      start: 1.3384,
+      tick: 0.0001,
+      dec: 4,
+      noise: 0.00022,
       axisStep: 0.0005,
-      tf: 5,
-      t0: 60,
-      dateLabel: "mié 28 Oct '26",
-      dates: ["mié 28 Oct '26", "jue 29 Oct '26", "vie 30 Oct '26"],
-      revealFrom: 96,
-      barMs: 85,
-      path: [
-        [16, 0.001],
-        [8, 0.0012, "s:win"],
-        [14, -0.002],
-        [10, -0.0006],
-        [20, 0.005],
-        [12, -0.0008],
-        [10, 0.002],
-        [8, -0.0016, "b:win"],
-        [16, 0.003],
-        [10, 0.0014],
-        [8, -0.004],
-        [6, -0.001, "b:win"],
-        [6, 0.0018, "s:win"],
-        [14, -0.0012],
-        [10, 0.0006],
-        [8, -0.001, "b:win"],
-        [8, 0.0006],
-      ],
+      view: 70,
+      barMs: 420,
+      clock0: 10 * 3600 + 27 * 60,
+      symbol: "6BZ6 · 15s · Libra esterlina",
+      market: "6BZ6 · Libra esterlina · CME · MBO",
     });
   }
 
