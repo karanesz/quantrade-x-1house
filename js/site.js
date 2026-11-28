@@ -360,6 +360,8 @@ void main(){
       pkts.forEach((k) => {
         const { p, len } = paths[k.i];
         const f = (t * k.speed + k.off) % 1;
+        if (k.prev !== undefined && f < k.prev) document.dispatchEvent(new CustomEvent("qt:hit", { detail: k.i }));
+        k.prev = f;
         const pt = p.getPointAtLength(len * f);
         k.c.setAttribute("cx", pt.x);
         k.c.setAttribute("cy", pt.y);
@@ -379,6 +381,16 @@ void main(){
     };
     let data = null;
     let start = 0;
+    let lastUser = -1e9;
+    const status = $("#magStatus span");
+    const statusBox = $("#magStatus");
+    let lastTxt = "";
+    const setStatus = (txt, on) => {
+      if (txt === lastTxt) return;
+      lastTxt = txt;
+      status.textContent = txt;
+      statusBox.classList.toggle("found", on);
+    };
     const N = 44;
     const OPEN = 8;
     const fmt = (v, m) => {
@@ -596,6 +608,29 @@ void main(){
           ctx.globalAlpha = 1;
         }
       }
+      // escaneo de la apertura hasta encontrar la oportunidad
+      if (el < 2.3 && visCandles > OPEN) {
+        const xs2 = X(Math.min(visCandles - 1, N - 1)) + cw / 2;
+        const g2 = ctx.createLinearGradient(xs2 - 70, 0, xs2, 0);
+        g2.addColorStop(0, "rgba(104,205,249,0)");
+        g2.addColorStop(1, "rgba(104,205,249,0.16)");
+        ctx.fillStyle = g2;
+        ctx.fillRect(xs2 - 70, padT, 70, h - padT - padB);
+        ctx.fillStyle = "rgba(104,205,249,0.9)";
+        ctx.fillRect(xs2, padT, 1.5, h - padT - padB);
+      }
+      if (el < 0.5) setStatus("Leyendo la apertura", false);
+      else if (el < 2.3) setStatus("Buscando oportunidad", false);
+      else if (el < 3.3) setStatus(`Oportunidad detectada · Modelo ${state.model}`, true);
+      else setStatus("Entrada, stop y tres objetivos listos", true);
+      // repetición automática: recorre los tres modelos mientras nadie toque los controles
+      if (!reduced && el > 9 && now - lastUser > 15000) {
+        const next = (state.model % 3) + 1;
+        state.model = next;
+        $$('[data-ctl="model"] button').forEach((x) => x.setAttribute("aria-pressed", String(Number(x.dataset.v) === next)));
+        gen();
+        return;
+      }
       // filas del ticket al ritmo del gráfico
       const rows = $$("#tRows > div");
       const marks = [2.3, 2.35, 2.4, 2.5, 2.68, 2.86, 3.04, 3.22];
@@ -608,6 +643,7 @@ void main(){
         if (!b) return;
         $$("button", seg).forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
         const k = seg.dataset.ctl;
+        lastUser = performance.now();
         state[k] = k === "mkt" ? b.dataset.v : Number(b.dataset.v);
         gen();
       });
@@ -1123,6 +1159,8 @@ void main(){
     }
     loop(cv, draw);
   }
+
+  window.QT = { rng, fit, loop, whenVisible, roundRect, lerp, clamp, ease, reduced, C, FONT, STATES, $, $$ };
 
   /* ───────── Arranque ───────── */
   runLoader();
