@@ -819,7 +819,7 @@
   const fmtEU = (dec) => (v) => v.toLocaleString("de-DE", { minimumFractionDigits: dec, maximumFractionDigits: dec });
 
   function tvScene(cv, cfg) {
-    let r, round, bars, tradeAt, segs, zonesAt, events, trades, band, slowMA, zones, N, fmt;
+    let r, round, bars, tradeAt, segs, zonesAt, events, trades, band, slowMA, zones, N, fmt, emaLine;
     const variants = cfg.variants || [null];
     let vi = 0;
     const build = () => {
@@ -870,14 +870,14 @@
         let R;
         if (win) {
           const best = dir < 0 ? entry - Math.min(...ahead.map((b) => b.l)) : Math.max(...ahead.map((b) => b.h)) - entry;
-          R = cfg.scaling ? (best / 3) * 0.92 : best * 0.82;
+          R = cfg.pills ? (best / 2) * 0.92 : cfg.scaling ? (best / 3) * 0.92 : best * 0.82;
         } else {
           const worst = dir < 0 ? Math.max(...ahead.map((b) => b.h)) - entry : entry - Math.min(...ahead.map((b) => b.l));
           R = worst * 0.82;
         }
         R = Math.max(cfg.tick * 8, round(R));
         const stop = entry - dir * R;
-        const target = entry + dir * R * (cfg.scaling ? 3 : 1);
+        const target = entry + dir * R * (cfg.pills ? 2 : cfg.scaling ? 3 : 1);
         let end = i + 15;
         for (let j = i + 1; j < Math.min(bars.length, i + 16); j++) {
           const b = bars[j];
@@ -905,6 +905,11 @@
       );
       N = bars.length;
       fmt = fmtEU(cfg.dec);
+      emaLine = [];
+      if (cfg.emaLine) {
+        const kk = 2 / (cfg.emaLine + 1);
+        bars.forEach((b, i) => emaLine.push(i ? b.c * kk + emaLine[i - 1] * (1 - kk) : b.c));
+      }
     };
     build();
     const VIEW = cfg.view || 60;
@@ -1026,7 +1031,7 @@
       lo = cam.lo;
       hi = cam.hi;
       const X = (i) => (i - cam.start) * cw + cw / 2;
-      const topPad = w > 330 ? 92 : 48;
+      const topPad = w > 330 ? (cfg.stats && w > 400 ? 112 : 92) : 48;
       const Y = (v) => topPad + (1 - (v - lo) / (hi - lo)) * (plotH - topPad - 8);
 
       // cámara: zoom suave que sigue la vela que se está leyendo
@@ -1054,7 +1059,7 @@
       // sesión (franja gris)
       if (cfg.session) {
         const [a, b] = cfg.session;
-        ctx.fillStyle = "#ebebef";
+        ctx.fillStyle = cfg.sessionColor || "#ebebef";
         ctx.fillRect(X(a) - cw / 2, -h, (b - a) * cw, h * 3);
       }
       const fnt = (sz, wt = 600) => `${wt} ${sz / st.z + 0.5}px -apple-system, "Segoe UI", Roboto, sans-serif`;
@@ -1123,6 +1128,43 @@
           ctx.fillText(lineLbl, x + 4 / st.z, Y(lo) - 8 / st.z);
         }
       });
+      segs.forEach((sg) => {
+        if (sg.tag !== "cone" || sg.from > st.idx) return;
+        const to = Math.min(sg.to, st.idx);
+        const part = bars.slice(sg.from, to + 1);
+        const bh = Math.max(...part.map((b) => b.h));
+        const bl = Math.min(...part.map((b) => b.l));
+        const x0 = X(sg.from) - cw / 2;
+        const x1 = X(to) + cw / 2;
+        ctx.fillStyle = "rgba(41,98,255,0.08)";
+        ctx.beginPath();
+        if (st.idx > sg.to + 1) {
+          const after = bars.slice(sg.to + 1, st.idx + 1);
+          const ch = Math.max(bh, ...after.map((b) => b.h));
+          const cl = Math.min(bl, ...after.map((b) => b.l));
+          const xe = X(Math.min(st.idx + 6, N)) + cw / 2;
+          const xc = Math.min(xe, x1 + cw * 1.5);
+          ctx.moveTo(x0, Y(bh));
+          ctx.lineTo(x1, Y(bh));
+          ctx.lineTo(xc, Y(ch));
+          ctx.lineTo(xe, Y(ch));
+          ctx.lineTo(xe, Y(cl));
+          ctx.lineTo(xc, Y(cl));
+          ctx.lineTo(x1, Y(bl));
+          ctx.lineTo(x0, Y(bl));
+        } else ctx.rect(x0, Y(bh), x1 - x0, Y(bl) - Y(bh));
+        ctx.closePath();
+        ctx.fill();
+      });
+      // media azul
+      if (emaLine && emaLine.length) {
+        ctx.strokeStyle = "#2196f3";
+        ctx.lineWidth = 2 / st.z;
+        ctx.beginPath();
+        for (let i = s0; i <= st.idx; i++) (i === s0 ? ctx.moveTo(X(i), Y(emaLine[i])) : ctx.lineTo(X(i), Y(emaLine[i])));
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
       // noticias: línea de evento e icono abajo
       events.forEach((ev) => {
         if (ev.i > st.idx) return;
@@ -1191,7 +1233,69 @@
           ctx.setLineDash([]);
         });
       // cajas de posición
-      if (!cfg.signals) st.boxes.forEach((bx) => {
+      const num = (v) => String(+v.toFixed(cfg.dec));
+      const pill = (x, y, txt, bg) => {
+        ctx.font = `700 ${8.5 / st.z + 0.4}px -apple-system, "Segoe UI", Roboto, sans-serif`;
+        const tw = ctx.measureText(txt).width + 10 / st.z;
+        const maxX = st.fx + (plotW - 6 - sx) / st.z;
+        if (x + tw > maxX) x = maxX - tw;
+        ctx.fillStyle = bg;
+        roundRect(ctx, x, y - 7 / st.z, tw, 14 / st.z, 2 / st.z);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "left";
+        ctx.fillText(txt, x + 5 / st.z, y + 3 / st.z);
+      };
+      if (cfg.pills)
+        st.boxes.forEach((bx) => {
+          const t = bx.t;
+          const x0 = X(t.i);
+          const wBox = cw * (cfg.boxBars || 12) * ease(bx.grow);
+          const yE = Y(t.entry);
+          ctx.fillStyle = "rgba(120,123,134,0.16)";
+          ctx.fillRect(x0, Math.min(yE, Y(t.stop)), wBox, Math.abs(Y(t.stop) - yE));
+          ctx.fillStyle = "rgba(41,98,255,0.13)";
+          ctx.fillRect(x0, Math.min(yE, Y(t.target)), wBox, Math.abs(Y(t.target) - yE));
+          let best = -Infinity;
+          for (let q2 = t.i + 1; q2 <= Math.min(st.idx, t.end); q2++) best = Math.max(best, t.dir > 0 ? bars[q2].h - t.entry : t.entry - bars[q2].l);
+          bx.hits = [0.5, 1, 2].map((m) => best >= t.R * m - 1e-9);
+          const lv = [0.5, 1, 2].map((m) => round(t.entry + t.dir * t.R * m));
+          lv.forEach((v, k2) => {
+            const last2 = k2 === 2;
+            ctx.strokeStyle = last2 ? "#2962ff" : "rgba(120,123,134,0.9)";
+            ctx.lineWidth = (last2 ? 1.6 : 1) / st.z;
+            ctx.setLineDash(last2 ? [] : [4 / st.z, 3 / st.z]);
+            ctx.beginPath();
+            ctx.moveTo(x0, Y(v));
+            ctx.lineTo(x0 + wBox, Y(v));
+            ctx.stroke();
+            ctx.setLineDash([]);
+          });
+          ctx.lineWidth = 1;
+          // triángulo de la señal
+          const b0 = bars[t.i];
+          const ty = t.dir < 0 ? Y(b0.h) - 7 / st.z : Y(b0.l) + 7 / st.z;
+          const sz = 4.5 / st.z;
+          ctx.fillStyle = "#2962ff";
+          ctx.beginPath();
+          ctx.moveTo(X(t.i), ty + (t.dir < 0 ? sz : -sz));
+          ctx.lineTo(X(t.i) + sz, ty + (t.dir < 0 ? -sz : sz));
+          ctx.lineTo(X(t.i) - sz, ty + (t.dir < 0 ? -sz : sz));
+          ctx.fill();
+          if (bx.grow < 0.7) return;
+          const px2 = x0 + wBox * 0.5;
+          const pip = (v) => Math.abs(round(v) - t.entry);
+          pill(px2, Y(t.stop), `✕ SL ${num(t.stop)} (-${num(pip(t.stop))} pips)`, "rgba(120,123,134,0.92)");
+          ctx.fillStyle = "rgba(120,123,134,0.95)";
+          ctx.font = `600 ${8.5 / st.z + 0.4}px -apple-system, "Segoe UI", Roboto, sans-serif`;
+          const entTxt = `▶ ENTRY ${num(t.entry)}`;
+          const maxE = st.fx + (plotW - 6 - sx) / st.z - ctx.measureText(entTxt).width;
+          ctx.fillText(entTxt, Math.min(px2 + 4 / st.z, maxE), yE + 3 / st.z);
+          pill(px2, Y(lv[0]), `● TP1 ${num(lv[0])} (+${num(pip(lv[0]))} pips)`, bx.hits[0] ? "#089981" : "rgba(120,123,134,0.92)");
+          pill(px2, Y(lv[1]), `● TP2 ${num(lv[1])} (+${num(pip(lv[1]))} pips)`, bx.hits[1] ? "#089981" : "rgba(120,123,134,0.92)");
+          pill(px2 - 14 / st.z, Y(lv[2]), `TP3 ${num(lv[2])} (+${num(pip(lv[2]))} pips)${bx.hits[2] ? " ✓" : ""}`, "#2962ff");
+        });
+      if (!cfg.signals && !cfg.pills) st.boxes.forEach((bx) => {
         const t = bx.t;
         const x0 = X(t.i);
         const wBox = cw * (cfg.boxBars || 11) * ease(bx.grow);
@@ -1256,7 +1360,7 @@
         }
       }
       // etiquetas de las operaciones
-      if (!cfg.signals) st.boxes.forEach((bx) => {
+      if (!cfg.signals && !cfg.pills) st.boxes.forEach((bx) => {
         if (bx.grow < 1) return;
         const t = bx.t;
         const x0 = X(t.i) + 3;
@@ -1361,11 +1465,11 @@
       const px = bars[st.idx].c;
       const box = (x, y, val, lbl, col) => {
         ctx.strokeStyle = col;
-        ctx.fillStyle = "#ffffff";
+        ctx.fillStyle = cfg.solidButtons ? col : "#ffffff";
         roundRect(ctx, x, y, 68, 30, 4);
         ctx.fill();
         ctx.stroke();
-        ctx.fillStyle = col;
+        ctx.fillStyle = cfg.solidButtons ? "#ffffff" : col;
         ctx.textAlign = "center";
         ctx.font = `600 11px -apple-system, "Segoe UI", Roboto, sans-serif`;
         ctx.fillText(val, x + 34, y + 13);
@@ -1377,7 +1481,13 @@
         box(8, 26, fmt(px - cfg.spread / 2), "VENDER", "#f23645");
         ctx.fillStyle = "#131722";
         ctx.font = `500 9px -apple-system, "Segoe UI", Roboto, sans-serif`;
-        if (cfg.dec <= 2) ctx.fillText(fmt(cfg.spread), 81, 44);
+        if (cfg.solidButtons) {
+          ctx.textAlign = "center";
+          ctx.fillText(fmt(cfg.spread), 90, 36);
+          ctx.font = `500 11px -apple-system, "Segoe UI", Roboto, sans-serif`;
+          ctx.fillText("5", 90, 50);
+          ctx.textAlign = "left";
+        } else if (cfg.dec <= 2) ctx.fillText(fmt(cfg.spread), 81, 44);
         box(104, 26, fmt(px + cfg.spread / 2), "COMPRAR", "#2962ff");
       }
       // línea del indicador cargado
@@ -1392,6 +1502,52 @@
         ctx.font = `600 11px -apple-system, "Segoe UI", Roboto, sans-serif`;
         ctx.fillText(cfg.script, 22, ly);
         ctx.globalAlpha = 1;
+      }
+      // tabla del indicador (solo conteos de esta demostración, sin cifras de rendimiento)
+      if (cfg.stats && w > 400 && st.phase !== "idle" && st.load > 0.8) {
+        const tw3 = 138;
+        const tx = plotW - tw3 - 8;
+        const ty = 8;
+        const rowsT = [
+          ["POSICIONES", String(st.boxes.length)],
+          ["TP 1 HITS", String(st.boxes.filter((b) => b.hits && b.hits[0]).length)],
+          ["TP 2 HITS", String(st.boxes.filter((b) => b.hits && b.hits[1]).length)],
+          ["TP 3 HITS", String(st.boxes.filter((b) => b.hits && b.hits[2]).length)],
+          ["ESTADO HOY", "OPERATIVO"],
+        ];
+        const rh = 14;
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(tx, ty, tw3, 16 + rh * rowsT.length);
+        ctx.strokeStyle = "#e0e3eb";
+        ctx.strokeRect(tx + 0.5, ty + 0.5, tw3, 16 + rh * rowsT.length);
+        ctx.fillStyle = "#131722";
+        ctx.fillRect(tx, ty, tw3, 16);
+        ctx.fillStyle = "#ffffff";
+        ctx.font = `700 8px -apple-system, "Segoe UI", Roboto, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.fillText("D A V I N C I   N & S", tx + tw3 / 2, ty + 11);
+        rowsT.forEach(([k3, v3], n3) => {
+          const yy = ty + 16 + n3 * rh;
+          ctx.strokeStyle = "#eef0f4";
+          ctx.beginPath();
+          ctx.moveTo(tx, yy + 0.5);
+          ctx.lineTo(tx + tw3, yy + 0.5);
+          ctx.stroke();
+          const isState = k3 === "ESTADO HOY";
+          if (isState) {
+            ctx.fillStyle = "#e8f7ef";
+            ctx.fillRect(tx + tw3 * 0.5, yy + 1, tw3 * 0.5 - 1, rh - 1);
+          }
+          ctx.textAlign = "left";
+          ctx.fillStyle = "#787b86";
+          ctx.font = `600 7.5px -apple-system, "Segoe UI", Roboto, sans-serif`;
+          ctx.fillText(k3, tx + 6, yy + 10);
+          ctx.textAlign = "center";
+          ctx.fillStyle = isState ? "#089981" : k3.startsWith("TP") ? "#089981" : "#131722";
+          ctx.font = `${isState ? 700 : 600} ${isState ? 8 : 10}px -apple-system, "Segoe UI", Roboto, sans-serif`;
+          ctx.fillText(v3, tx + tw3 * 0.75, yy + 10.5);
+        });
+        ctx.textAlign = "left";
       }
       // aviso de noticia
       if (st.toast && st.toast.age < 2800) {
@@ -1487,32 +1643,42 @@
       ],
     });
 
-    // 02 · Nasdaq en apertura: pre-apertura, 09:30, rango de apertura y ruptura
+    // 02 · Nasdaq en apertura: como el indicador real (rango que se abre en embudo, SL/ENTRY/TP1-TP3 y tabla)
     tvScene(get(1), {
-      seed: 21580,
-      start: 21580,
+      seed: 28346,
+      start: 28336,
       tick: 0.25,
       dec: 2,
-      noise: 4.2,
-      side: "buy",
-      symbol: "MNQ1! · 1 · CME",
+      noise: 5.5,
+      side: "sell",
+      pills: true,
+      stats: true,
+      solidButtons: true,
+      emaLine: 20,
+      symbol: "MNQZ2026 · 5 · CME",
       script: "QuanTrade · Nasdaq en apertura",
-      spread: 0.5,
-      axisStep: 10,
-      session: [0, 30],
-      revealFrom: 20,
-      boxBars: 11,
-      barMs: 150,
+      spread: 0,
+      axisStep: 20,
+      session: [0, 10],
+      sessionColor: "rgba(242,54,69,0.10)",
+      revealFrom: 16,
+      boxBars: 12,
+      barMs: 170,
       path: [
-        [14, 10],
-        [16, -12],
-        [6, 4, "", "line:09:30|box:Rango de apertura"],
-        [4, 34, "b:win"],
-        [12, 30],
-        [8, -16],
-        [6, 8, "b:win"],
-        [12, 28],
-        [10, -12],
+        [6, -18],
+        [4, 34],
+        [8, 22],
+        [6, -38],
+        [6, 30],
+        [5, 40],
+        [10, -6, "s:win", "cone"],
+        [7, -95],
+        [8, 40],
+        [6, 30],
+        [6, -14],
+        [5, 10, "b:win"],
+        [9, 70],
+        [8, -10],
       ],
     });
 
