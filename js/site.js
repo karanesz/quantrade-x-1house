@@ -313,17 +313,15 @@ void main(){
       const d = R("#nData");
       const q = R("#nQt");
       const s = ["#s1", "#s2", "#s3"].map(R);
-      const tv = R("#nTv");
       const curve = (x1, y1, x2, y2) => {
         const mx = (x1 + x2) / 2;
         return `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
       };
       const defs = [
-        { d: curve(d.r, d.cy, q.l, q.cy), cls: "", lbl: "", pk: 3 },
-        { d: curve(q.r, q.cy, s[0].l, s[0].cy), cls: "wire--dash", lbl: "código", pk: 0 },
-        { d: curve(q.r, q.cy, s[1].l, s[1].cy), cls: "", lbl: "API", pk: 3 },
+        { d: curve(d.r, d.cy, q.l, q.cy), cls: "wire--house", lbl: "su data", pk: 3, house: true },
+        { d: curve(q.r, q.cy, s[0].l, s[0].cy), cls: "", lbl: "motor", pk: 3 },
+        { d: curve(q.r, q.cy, s[1].l, s[1].cy), cls: "wire--dash", lbl: "entrega", pk: 0 },
         { d: curve(q.r, q.cy, s[2].l, s[2].cy), cls: "wire--house", lbl: "en vivo", pk: 2, house: true },
-        { d: `M${q.cx},${q.b} C${q.cx},${(q.b + tv.t) / 2} ${q.cx},${(q.b + tv.t) / 2} ${q.cx},${tv.t}`, cls: "wire--dash", lbl: "por invitación", pk: 0, vertical: true },
       ];
       defs.forEach((w, i) => {
         const p = document.createElementNS(NS, "path");

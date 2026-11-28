@@ -245,26 +245,25 @@
       el.classList.add("hit");
     };
     let st = 0;
-    const s2t = $("#s2t");
+    const s1t = $("#s1t");
     const s3t = $("#s3t");
     document.addEventListener("qt:hit", (e) => {
       const i = e.detail;
       if (i === 0) flash($("#nQt"));
-      if (i === 2) {
-        flash($("#s2"));
+      if (i === 1) {
+        flash($("#s1"));
         st = (st + 1) % STATES.length;
-        s2t.innerHTML = `<i class="dotL"></i>${STATES[st].txt}`;
+        s1t.innerHTML = `<i class="dotL"></i>${STATES[st].txt}`;
       }
       if (i === 3) {
         flash($("#s3"));
         s3t.innerHTML = `<i class="dotR"></i>En vivo ahora · Nasdaq`;
       }
     });
-    // El código se entrega una sola vez: un pulso por la línea punteada y queda entregado
+    // Los scripts se entregan una sola vez: un pulso por la línea punteada y quedan entregados
     const diag = $("#diagram");
     const deliver = () => {
-      const path = $$("#wires path")[1];
-      const tvPath = $$("#wires path")[4];
+      const path = $$("#wires path")[2];
       const shot = (pth, cb) => {
         if (!pth) return cb && cb();
         const NS = "http://www.w3.org/2000/svg";
@@ -284,11 +283,10 @@
         }, 1450);
       };
       shot(path, () => {
-        flash($("#s1"));
-        $("#s1").classList.add("done");
-        $("#s1t").innerHTML = `<i class="ckI">✓</i>Código entregado, lo corre 1house`;
+        flash($("#s2"));
+        $("#s2").classList.add("done");
+        $("#s2t").innerHTML = `<i class="ckI">✓</i>Seis scripts entregados`;
       });
-      setTimeout(() => shot(tvPath, () => flash($("#nTv"))), 700);
     };
     if (diag && !reduced) every(diag, 9000, deliver);
   }
@@ -299,7 +297,7 @@
     if (mkt) {
       const sp = $$("span", mkt);
       const clock = $(".clock", mkt);
-      const clocks = ["24/7", "09:30 NY", "09:30 NY"];
+      const clocks = ["09:30 NY", "09:30 NY"];
       let i = 0;
       every(mkt, 1800, () => {
         sp.forEach((s, j) => s.classList.toggle("on", j === i));
@@ -307,7 +305,7 @@
         clock.classList.remove("in");
         void clock.offsetWidth;
         clock.classList.add("in");
-        i = (i + 1) % 3;
+        i = (i + 1) % sp.length;
       });
     }
     const tf = $(".adv--tf");
@@ -559,7 +557,102 @@
     once($("#secu"), () => ok.forEach((d, j) => setTimeout(() => d.classList.add("on"), reduced ? 0 : 500 + j * 450)));
   }
 
+  /* ───────── Los seis scripts: cada uno con su gráfico en bucle ───────── */
+  function scripts() {
+    const ACC = [C.blue2, C.blue1, C.amber, C.amber, "#C9CED6", "#9AA7FF"];
+    $$("canvas[data-scr]").forEach((cv) => {
+      const k = Number(cv.dataset.scr);
+      const r = rng(300 + k * 17);
+      const bars = [];
+      let p = 50;
+      const amp = [3, 2.6, 3.4, 3, 2.4, 2][k];
+      for (let i = 0; i < 40; i++) {
+        const o = p;
+        const c = p + Math.sin(i / (4 + k)) * amp * 0.6 + (r() - 0.48) * amp;
+        bars.push({ o, c, h: Math.max(o, c) + r() * amp * 0.6, l: Math.min(o, c) - r() * amp * 0.6 });
+        p = c;
+      }
+      const sig = 22 + (k % 3) * 3;
+      const dir = bars[sig + 1].c > bars[sig].c ? 1 : -1;
+      const offset = k * 0.7;
+      loop(cv, (now) => {
+        const { ctx, w, h } = fit(cv);
+        const t = reduced ? 5 : (now / 1000 + offset) % 6;
+        ctx.clearRect(0, 0, w, h);
+        const n = Math.min(bars.length, Math.floor(lerp(6, bars.length, clamp(t / 4.2, 0, 1))));
+        const vis = bars.slice(0, n);
+        const lo = Math.min(...bars.map((b) => b.l)) - 2;
+        const hi = Math.max(...bars.map((b) => b.h)) + 2;
+        const Y = (v) => 10 + (1 - (v - lo) / (hi - lo)) * (h - 20);
+        const cw = w / bars.length;
+        ctx.strokeStyle = "rgba(255,255,255,0.05)";
+        for (let g = 1; g < 4; g++) {
+          ctx.beginPath();
+          ctx.moveTo(0, (h / 4) * g);
+          ctx.lineTo(w, (h / 4) * g);
+          ctx.stroke();
+        }
+        vis.forEach((b, i) => {
+          const x = i * cw + cw / 2;
+          ctx.strokeStyle = ctx.fillStyle = b.c >= b.o ? C.buy : C.sell;
+          ctx.beginPath();
+          ctx.moveTo(x, Y(b.h));
+          ctx.lineTo(x, Y(b.l));
+          ctx.stroke();
+          ctx.fillRect(x - cw * 0.3, Y(Math.max(b.o, b.c)), cw * 0.6, Math.max(1, Math.abs(Y(b.o) - Y(b.c))));
+        });
+        // línea del indicador, en el color del mercado
+        ctx.strokeStyle = ACC[k];
+        ctx.lineWidth = 1.6;
+        ctx.globalAlpha = 0.9;
+        ctx.beginPath();
+        let m = vis.length ? vis[0].c : 0;
+        vis.forEach((b, i) => {
+          m = lerp(m, b.c, 0.25);
+          const x = i * cw + cw / 2;
+          i ? ctx.lineTo(x, Y(m)) : ctx.moveTo(x, Y(m));
+        });
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 1;
+        if (n > sig) {
+          const xs = sig * cw + cw / 2;
+          const a = ease((t - (sig / bars.length) * 4.2) / 0.5);
+          ctx.globalAlpha = a;
+          ctx.fillStyle = dir > 0 ? C.buy : C.sell;
+          const yb = dir > 0 ? Y(bars[sig].l) + 6 : Y(bars[sig].h) - 6;
+          ctx.beginPath();
+          ctx.moveTo(xs, yb + (dir > 0 ? -4 : 4));
+          ctx.lineTo(xs + 5, yb + (dir > 0 ? 5 : -5));
+          ctx.lineTo(xs - 5, yb + (dir > 0 ? 5 : -5));
+          ctx.fill();
+          if (k === 0) {
+            const e = bars[sig].c;
+            const rk = Math.abs(bars[sig].c - bars[sig].o) + amp;
+            [
+              [e, "#F5F3FF", []],
+              [e - dir * rk, C.sell, [3, 3]],
+              [e + dir * rk, C.blue2, [2, 3]],
+              [e + dir * rk * 1.9, C.blue2, [2, 3]],
+              [e + dir * rk * 3, C.blue2, [2, 3]],
+            ].forEach(([v, col, d]) => {
+              ctx.strokeStyle = col;
+              ctx.setLineDash(d);
+              ctx.beginPath();
+              ctx.moveTo(xs, Y(v));
+              ctx.lineTo(w - 4, Y(v));
+              ctx.stroke();
+            });
+            ctx.setLineDash([]);
+          }
+          ctx.globalAlpha = 1;
+        }
+      });
+    });
+  }
+
   splitHeads();
+  scripts();
   minis();
   connection();
   adjust();

@@ -48,9 +48,10 @@
         <img src="assets/isotype.svg" alt="QuanTrade" /><span class="x">×</span><img src="assets/1house-wordmark.png" alt="1HOUSE.TV" />
       </a>
       <nav aria-label="Secciones">
+        <a href="#scripts">Scripts</a>
         <a href="#conexion">Conexión</a>
         <a href="#davinci-mag">Davinci MAG</a>
-        <a href="#jayce-flow">JAYCE FLOW</a>
+        <a href="#quant-flow">Quant Flow</a>
         <a href="#oro">Oro</a>
         <a href="#en-vivo">En vivo</a>
         <a href="#ruta">Próximos pasos</a>
@@ -69,81 +70,121 @@
           </div>
           <h1 class="rise" style="--d: 0.15s">La tecnología de QuanTrade, <span class="g">dentro de 1house.tv</span></h1>
           <p class="lead rise" style="--d: 0.3s">
-            Construimos indicadores propios con datos reales de la bolsa y los montamos en su plataforma, junto con canales en vivo de
-            QuanTrade, para que los 7.000 traders de su comunidad<sup>1</sup> los usen sin salir de 1house.
+            Les entregamos seis indicadores propios, el motor de order flow Quant Flow y canales en vivo de QuanTrade, todo montado dentro
+            de su plataforma para los 7.000 traders de su comunidad<sup>1</sup>.
           </p>
           <div class="heroChips rise" style="--d: 0.45s">
-            <a href="#davinci-mag">Davinci MAG <span class="state state--ok"><i></i></span></a>
-            <a href="#jayce-flow">JAYCE FLOW <span class="state state--build"><i></i></span></a>
-            <a href="#oro">Indicador del oro <span class="state state--soon"><i></i></span></a>
-            <a href="#en-vivo">Canales en vivo <span class="state"><i></i></span></a>
+            <a href="#scripts">Seis scripts</a>
+            <a href="#davinci-mag">Davinci MAG</a>
+            <a href="#quant-flow">Quant Flow</a>
+            <a href="#en-vivo">Canales en vivo</a>
           </div>
         </div>
         <span class="scrollCue" aria-hidden="true"></span>
       </section>
 
-      <!-- ═════════ 1 · LO QUE MONTAMOS ═════════ -->
+      <!-- ═════════ 1 · LO QUE ENTREGAMOS ═════════ -->
       <section class="sec" id="alianza">
         <div class="wrap">
           <div class="secHead reveal">
             <span class="tag">La alianza</span>
-            <h2>Cuatro piezas que montamos <span class="g">en 1house.tv</span></h2>
+            <h2>Lo que le entregamos <span class="g">a 1house.tv</span></h2>
             <p class="lead">
-              QuanTrade pone la tecnología y los datos del mercado, y 1house pone la plataforma y la comunidad. Esto es lo que construimos
-              juntos y el punto en el que está cada parte.
+              QuanTrade pone los indicadores, el motor y el gráfico, y 1house pone la plataforma, su data y la comunidad.
             </p>
           </div>
           <div class="pieces">
             <article class="card piece reveal" style="--d: 0s">
-              <span class="pieceNum num">01</span>
               <div class="mini"><canvas data-mini="ind"></canvas><span class="miniTag" data-mini-tag>Leyendo la apertura</span></div>
-              <h3>Indicadores propios</h3>
+              <h3>Seis indicadores</h3>
               <p>
-                Davinci MAG ya está escrito en Python para bitcoin, Nasdaq y S&amp;P 500, y JAYCE FLOW, que lee el order flow, y un
-                indicador para operar el oro están en construcción.
+                Davinci MAG y otro indicador para Nasdaq y S&amp;P 500, dos para el oro, uno para el petróleo y uno para la libra
+                (GBPUSD).
               </p>
-              <span class="state state--ok"><i></i>Davinci MAG listo en bitcoin</span>
             </article>
             <article class="card piece reveal" style="--d: 0.08s">
-              <span class="pieceNum num">02</span>
-              <div class="mini mini--api"><span class="mp"><img src="assets/isotype.svg" alt="" />QuanTrade</span><span class="mline"><i></i><i></i><i></i></span><span class="mp mp--oh"><img src="assets/1house-favicon.png" alt="" />1house</span><span class="mmsg" id="miniApiMsg">Venta absorbida · suelo defendido</span></div>
-              <h3>Conexión por API</h3>
+              <div class="mini mini--api"><span class="mp mp--oh"><img src="assets/1house-favicon.png" alt="" />Data 1house</span><span class="mline"><i></i><i></i><i></i></span><span class="mp"><img src="assets/isotype.svg" alt="" />Motor</span><span class="mmsg" id="miniApiMsg">Venta absorbida · suelo defendido</span></div>
+              <h3>El motor Quant Flow</h3>
               <p>
-                Los cálculos pesados, como el order flow con datos reales del mercado, corren en QuanTrade y llegan a 1house ya hechos,
-                listos para mostrarse en la plataforma.
+                Les entregamos el algoritmo y el gráfico de QuanTrade: 1house conecta su data y el motor convierte el order flow en una
+                lectura clara, dentro de su plataforma.
               </p>
-              <span class="state state--build"><i></i>Decidida el 28-nov, se diseña con su equipo técnico</span>
             </article>
             <article class="card piece reveal" style="--d: 0.16s">
-              <span class="pieceNum num">03</span>
               <div class="mini"><canvas data-mini="live"></canvas><span class="mlive">LIVE</span></div>
               <h3>Canales de QuanTrade</h3>
               <p>
                 Transmisiones de QuanTrade dentro de la plataforma, con los indicadores operando en vivo frente a la comunidad, en los
                 aciertos y en las pérdidas.
               </p>
-              <span class="state state--soon"><i></i>Por montar</span>
             </article>
             <article class="card piece reveal" style="--d: 0.24s">
-              <span class="pieceNum num">04</span>
               <div class="mini mini--sec"><span class="scanBar"></span><ul><li>HTTPS forzado</li><li>Código fuente privado</li><li>Archivos sin listar</li><li>Claves fuera del sitio</li></ul></div>
               <h3>Revisión de seguridad</h3>
               <p>
                 Revisamos 1house.tv desde fuera, sin escribir ni borrar nada, y el informe técnico se entrega solo a su equipo para cerrar
                 los ajustes juntos.
               </p>
-              <span class="state state--ok"><i></i>Hecha el 28-nov</span>
             </article>
           </div>
         </div>
       </section>
 
-      <!-- ═════════ 2 · CÓMO SE CONECTA ═════════ -->
+      <!-- ═════════ 2 · LOS SEIS SCRIPTS ═════════ -->
+      <section class="sec scriptsSec" id="scripts">
+        <div class="wrap">
+          <div class="secHead reveal">
+            <span class="tag">Los indicadores</span>
+            <h2>Seis scripts, <span class="g">cinco mercados</span></h2>
+            <p class="lead">Cada uno hecho para su mercado y listo para usarse dentro de 1house.</p>
+          </div>
+          <div class="scripts">
+            <article class="card scr reveal" style="--d: 0s">
+              <div class="scrViz"><canvas data-scr="0"></canvas></div>
+              <div class="scrTop"><span class="mk">NQ · ES</span><span class="n num">01</span></div>
+              <h3>Davinci MAG</h3>
+              <p>Método Smart Scaling para Nasdaq y S&amp;P 500: detecta las oportunidades de la apertura y entrega la entrada, el stop y tres objetivos.</p>
+            </article>
+            <article class="card scr reveal" style="--d: 0.06s">
+              <div class="scrViz"><canvas data-scr="1"></canvas></div>
+              <div class="scrTop"><span class="mk">NQ · ES</span><span class="n num">02</span></div>
+              <h3>Nasdaq y S&amp;P 500</h3>
+              <p>Un segundo indicador para los dos índices, para operar con dos lecturas distintas del mismo mercado.</p>
+            </article>
+            <article class="card scr reveal" style="--d: 0.12s">
+              <div class="scrViz"><canvas data-scr="2"></canvas></div>
+              <div class="scrTop"><span class="mk mk--gold">XAUUSD</span><span class="n num">03</span></div>
+              <h3>Oro · primer indicador</h3>
+              <p>Indicador intradía para operar el oro al contado.</p>
+            </article>
+            <article class="card scr reveal" style="--d: 0.18s">
+              <div class="scrViz"><canvas data-scr="3"></canvas></div>
+              <div class="scrTop"><span class="mk mk--gold">XAUUSD</span><span class="n num">04</span></div>
+              <h3>Oro · segundo indicador</h3>
+              <p>Una segunda lectura intradía del oro, para operarlo con dos indicadores.</p>
+            </article>
+            <article class="card scr reveal" style="--d: 0.24s">
+              <div class="scrViz"><canvas data-scr="4"></canvas></div>
+              <div class="scrTop"><span class="mk">Petróleo</span><span class="n num">05</span></div>
+              <h3>Petróleo</h3>
+              <p>Indicador para operar el petróleo.</p>
+            </article>
+            <article class="card scr reveal" style="--d: 0.3s">
+              <div class="scrViz"><canvas data-scr="5"></canvas></div>
+              <div class="scrTop"><span class="mk">GBPUSD</span><span class="n num">06</span></div>
+              <h3>Libra</h3>
+              <p>Indicador para operar la libra contra el dólar (GBPUSD).</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- ═════════ 3 · CÓMO SE CONECTA ═════════ -->
       <section class="sec flowSec" id="conexion">
         <div class="wrap">
           <div class="secHead reveal">
             <span class="tag">Qué corre dónde</span>
-            <h2>QuanTrade calcula con datos reales y <span class="g">1house.tv lo muestra</span> a su comunidad</h2>
+            <h2>1house pone la data, <span class="g">QuanTrade pone el motor</span></h2>
           </div>
 
           <div class="limit reveal">
@@ -151,38 +192,38 @@
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5" /><circle cx="12" cy="16.4" r="0.6" fill="currentColor" /></svg>
             </div>
             <p>
-              Los gráficos de 1house son <b>widgets gratuitos de TradingView</b>, y esos widgets no admiten indicadores propios. Por eso
-              JAYCE FLOW se calcula en QuanTrade y llega por la API, y Davinci MAG se entrega una sola vez como código para que 1house lo
-              corra.
+              Los gráficos de 1house son <b>widgets gratuitos de TradingView</b>, y esos widgets no admiten indicadores propios. Por eso el
+              gráfico de QuanTrade, con el motor de Quant Flow, se transmite dentro de la plataforma y corre con la data que conecta 1house.
+              <b>QuanTrade no transmite data de ningún tipo.</b>
             </p>
           </div>
 
           <div class="diagram reveal" id="diagram">
             <svg class="wires" id="wires" aria-hidden="true"></svg>
             <div class="dgrid">
-              <div class="node" id="nData">
-                <span class="lbl">Datos del mercado</span>
-                <h4>dxFeed · CME y COMEX</h4>
-                <p>Cada operación con su lado comprador o vendedor, y el libro de órdenes completo.</p>
+              <div class="node node--data" id="nData">
+                <span class="lbl"><img src="assets/1house-favicon.png" alt="" />La data la pone 1house</span>
+                <h4>Su conexión al mercado</h4>
+                <p>Cada operación con su lado comprador o vendedor, y el libro de órdenes, desde el proveedor que elija 1house.</p>
                 <div class="tape" id="tape" aria-hidden="true"></div>
               </div>
               <div class="node node--qt" id="nQt">
                 <img src="assets/lockup-on-dark.svg" alt="QuanTrade" />
                 <ul>
-                  <li data-w="0"><span>Escribe Davinci MAG</span><em>código</em></li>
-                  <li data-w="1"><span>Calcula JAYCE FLOW con datos reales</span><em>calculando</em></li>
-                  <li data-w="2"><span>Emite los canales en vivo</span><em>en vivo</em></li>
+                  <li data-w="0"><span>Motor de Quant Flow</span><em>procesando</em></li>
+                  <li data-w="1"><span>Gráfico de QuanTrade</span><em>dibujando</em></li>
+                  <li data-w="2"><span>Canales en vivo</span><em>en vivo</em></li>
                 </ul>
               </div>
               <div class="house" id="nHouse">
                 <div class="houseHead"><img src="assets/1house-wordmark.png" alt="1HOUSE.TV" /><span>7.000 usuarios</span></div>
                 <div class="slot" id="s1">
-                  <div><b>Davinci MAG en Python</b><small id="s1t">Lo corre 1house</small></div>
-                  <em class="via-code">código</em>
+                  <div><b>Gráfico con Quant Flow</b><small id="s1t">Se transmite dentro de 1house</small></div>
+                  <em class="via-api">motor</em>
                 </div>
                 <div class="slot" id="s2">
-                  <div><b>JAYCE FLOW</b><small id="s2t">Llega listo por la API</small></div>
-                  <em class="via-api">API</em>
+                  <div><b>Seis scripts</b><small id="s2t">MAG, oro, petróleo, libra, NQ y ES</small></div>
+                  <em class="via-code">entrega</em>
                 </div>
                 <div class="slot" id="s3">
                   <div><b>Canales de QuanTrade</b><small id="s3t">Transmisiones en vivo</small></div>
@@ -190,19 +231,10 @@
                 </div>
               </div>
             </div>
-            <div class="tvRow">
-              <div class="node node--tv" id="nTv">
-                <span class="lbl">Por invitación</span>
-                <h4>TradingView</h4>
-                <div class="tvList">
-                  <span>Davinci MAG</span><span>JAYCE BTC</span><span>Indicador del oro</span><span>JAYCE FLOW con delta estimado</span>
-                </div>
-              </div>
-            </div>
           </div>
           <p class="flowNote reveal">
-            La línea punteada es la entrega de código, que se hace una sola vez, y las líneas continuas son conexiones que trabajan todo el
-            día.
+            La data entra desde 1house al motor de QuanTrade, y el gráfico con Quant Flow, los seis scripts y los canales vuelven a la
+            plataforma. La línea punteada es la entrega de los scripts, que se hace una sola vez.
           </p>
         </div>
       </section>
@@ -218,7 +250,7 @@
               operación.
             </p>
             <div class="prodMeta">
-              <span class="state">Bitcoin</span><span class="state">Nasdaq</span><span class="state">S&amp;P 500</span>
+              <span class="state">Nasdaq</span><span class="state">S&amp;P 500</span>
               <span class="state">Velas de 3, 5 o 15 minutos</span>
             </div>
           </div>
@@ -229,8 +261,7 @@
                 <div class="ctl">
                   <span>Mercado</span>
                   <div class="seg" data-ctl="mkt">
-                    <button type="button" data-v="btc" aria-pressed="false">Bitcoin</button>
-                    <button type="button" data-v="nq" aria-pressed="true">Nasdaq</button>
+                                        <button type="button" data-v="nq" aria-pressed="true">Nasdaq</button>
                     <button type="button" data-v="es" aria-pressed="false">S&amp;P 500</button>
                   </div>
                 </div>
@@ -274,9 +305,9 @@
 
           <div class="adjust">
             <div class="card reveal" style="--d: 0s">
-              <div class="adv adv--mkt" aria-hidden="true"><span>Bitcoin</span><span>Nasdaq</span><span>S&amp;P 500</span><b class="clock">09:30 NY</b></div>
+              <div class="adv adv--mkt" aria-hidden="true"><span>Nasdaq</span><span>S&amp;P 500</span><b class="clock">09:30 NY</b></div>
               <h4>El mercado y la hora de apertura</h4>
-              <p>09:30 de Nueva York para Nasdaq y S&amp;P 500, y la hora que se elija para bitcoin, que opera las 24 horas.</p>
+              <p>Nasdaq o S&amp;P 500, con la apertura de las 09:30 de Nueva York.</p>
             </div>
             <div class="card reveal" style="--d: 0.08s">
               <div class="adv adv--tf" aria-hidden="true"><div class="tfBars"></div><b class="tfLbl">5 min</b></div>
@@ -298,9 +329,7 @@
             <div class="parityTxt reveal" style="--d: 0.1s">
               <h3>La misma operación en Python y en TradingView</h3>
               <p>
-                Escribimos el indicador completo en Python y comprobamos que da exactamente las mismas operaciones que su versión de
-                TradingView, y en bitcoin coinciden las 691. Esa paridad es la que nos deja probarlo sobre años de datos en minutos, y en
-                Nasdaq y S&amp;P 500 corremos la misma comprobación antes de la entrega.
+                Escribimos el indicador completo en Python y comprobamos que da exactamente las mismas operaciones que su versión de TradingView: en la primera comprobación coincidieron las 691 operaciones. Esa paridad es la que nos deja probarlo sobre años de datos en minutos.
               </p>
               <div class="matchBar">
                 <div class="matchRow"><span>TradingView</span><div class="ticks"><canvas id="tk1"></canvas></div></div>
@@ -317,17 +346,13 @@
               <div class="card reveal" style="--d: 0s">
                 <div class="years">
                   <div class="yr">
-                    <div class="yrTop"><b>Bitcoin</b><span>Velas de 1 minuto de Binance verificadas</span></div>
-                    <div class="yrBar"><i style="left: 43.75%; right: 0"></i></div>
-                  </div>
-                  <div class="yr">
                     <div class="yrTop"><b>Nasdaq y S&amp;P 500</b><span>Futuros de CME</span></div>
                     <div class="yrBar"><i style="left: 0; right: 0"></i></div>
                   </div>
-                  <div class="yrAxis num"><span>2010</span><span>2014</span><span>2017</span><span>2022</span><span>2026</span></div>
+                  <div class="yrAxis num"><span>2010</span><span>2014</span><span>2018</span><span>2022</span><span>2026</span></div>
                 </div>
                 <h4>Datos oficiales</h4>
-                <p>Bitcoin se prueba con velas de 2017 a 2026, y Nasdaq y S&amp;P 500 con futuros de CME de 2010 a 2026.</p>
+                <p>Nasdaq y S&amp;P 500 se prueban con el historial de futuros de CME de 2010 a 2026.</p>
               </div>
               <div class="card reveal" style="--d: 0.08s">
                 <div class="lockv" aria-hidden="true"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="shackle" d="M8 11V8a4 4 0 0 1 8 0v3" /><rect x="5" y="11" width="14" height="10" rx="2.5" /><circle cx="12" cy="16" r="1.4" /></svg><div class="lockSteps"><span>Reglas</span><span>Prueba</span><span>Resultado</span></div></div>
@@ -341,64 +366,37 @@
               </div>
             </div>
 
-            <div class="versions">
-              <div class="card ver reveal" style="--d: 0s">
-                <span class="where"><img src="assets/1house-favicon.png" alt="" />Plataforma de 1house</span>
-                <b>Davinci MAG en Python · bitcoin</b>
-                <small>Bitcoin</small>
-                <span class="state state--ok"><i></i>Listo para entregar</span>
-              </div>
-              <div class="card ver reveal" style="--d: 0.06s">
-                <span class="where"><img src="assets/1house-favicon.png" alt="" />Plataforma de 1house</span>
-                <b>Davinci MAG en Python · Nasdaq y S&amp;P 500</b>
-                <small>Futuros NQ, MNQ, ES y MES</small>
-                <span class="state state--build"><i></i>Código listo, falta la prueba de paridad</span>
-              </div>
-              <div class="card ver reveal" style="--d: 0.12s">
-                <span class="where">TradingView</span>
-                <b>Davinci MAG</b>
-                <small>Nasdaq y S&amp;P 500</small>
-                <span class="state state--ok"><i></i>En producción desde el 19-nov</span>
-              </div>
-              <div class="card ver reveal" style="--d: 0.18s">
-                <span class="where">TradingView</span>
-                <b>JAYCE BTC</b>
-                <small>Bitcoin</small>
-                <span class="state state--ok"><i></i>Terminado el 25-nov</span>
-              </div>
-            </div>
             <div class="card tvExtras reveal">
-              <b>Las versiones de TradingView suman</b>
+              <b>En TradingView suma</b>
               <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 21h4" /></svg>Alertas</span>
               <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M8 7h8M8 12h2M12 12h2M8 16h2M12 16h2" /></svg>Calculadora de contratos según el riesgo de cada trader</span>
               <span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M7 15v-3M11 15V9M15 15v-5M19 15v-2" /></svg>Recuadro de estadísticas</span>
             </div>
-            <p class="foot reveal">Probado en futuros de Nasdaq y S&amp;P 500 y en bitcoin; en los CFD (NAS100, US500) todavía no.</p>
           </div>
         </div>
       </section>
 
-      <!-- ═════════ 4 · JAYCE FLOW ═════════ -->
-      <section class="sec jf" id="jayce-flow">
+      <!-- ═════════ 4 · QUANT FLOW ═════════ -->
+      <section class="sec jf" id="quant-flow">
         <div class="wrap">
           <div class="prodHead reveal">
-            <span class="tag tag--amber">Order flow con datos reales</span>
-            <div class="prodName">JAYCE FLOW<small>Oro primero, después petróleo y libra</small></div>
+            <span class="tag tag--amber">El motor de order flow</span>
+            <div class="prodName">Quant Flow<small>Corre con la data de 1house, dentro de su plataforma</small></div>
             <p class="quote">
-              Te dice en una frase <span class="gb">quién domina el mercado ahora mismo</span>, con los datos reales de la bolsa y no con
-              estimaciones.
+              Toma la data del order flow y la entrega masticada: <span class="gb">la tesis del mercado en una frase</span>, que se va armando
+              en vivo.
             </p>
             <div class="prodMeta">
-              <span class="state state--build"><i></i>En construcción · próximamente</span>
-              <span class="state">Dentro de 1house.tv por la API</span>
-              <span class="state">Versión para TradingView</span>
+              <span class="state">Motor y gráfico de QuanTrade</span>
+              <span class="state">Con la data que conecta 1house</span>
+              <span class="state">Dentro de 1house.tv</span>
             </div>
           </div>
 
           <div class="flowStage reveal" id="flowStage">
-            <canvas id="flowCanvas" aria-label="Demostración de JAYCE FLOW sobre el gráfico"></canvas>
+            <canvas id="flowCanvas" aria-label="Demostración de Quant Flow sobre el gráfico"></canvas>
             <div class="brain" aria-live="polite">
-              <div class="brainTop"><b>El cerebro</b><span>Oro · futuro GC</span></div>
+              <div class="brainTop"><b>El cerebro</b><span>Ejemplo · oro</span></div>
               <div class="brainState" id="brainState">Venta absorbida · suelo defendido</div>
               <div class="brainMeta">
                 <div class="dots" id="brainDots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -460,11 +458,11 @@
           <div class="delta">
             <div class="reveal">
               <span class="tag tag--amber" style="margin-bottom: 20px">Lo que lo hace distinto</span>
-              <h3>TradingView estima el delta, y JAYCE FLOW lo lee <span class="g">de la bolsa</span></h3>
+              <h3>TradingView estima el delta, y Quant Flow lo lee <span class="g">del libro real</span></h3>
               <p>
-                Usamos los datos reales de CME y COMEX a través de dxFeed: cada operación con su lado comprador o vendedor, y el libro de
-                órdenes completo. En una vela medida en septiembre, TradingView estimó un delta de +499 y el dato real fue −1.471, en la
-                dirección contraria.
+                Con la data que conecta 1house, el motor ve cada operación con su lado comprador o vendedor y el libro de órdenes completo, así
+                que lee el delta en vez de estimarlo. En una vela medida en septiembre, TradingView estimó un delta de +499 y el dato real
+                fue −1.471, en la dirección contraria.
               </p>
             </div>
             <div class="card deltaViz reveal" style="--d: 0.1s">
@@ -477,7 +475,7 @@
                 <div class="dvTrack"><div class="dvBar dvBar--real"><span class="num" data-delta="-1471">−1.471</span></div></div>
               </div>
               <div class="dvAxis"><span>0</span></div>
-              <p class="foot">La misma vela de septiembre de 2026, medida con las dos fuentes.</p>
+              <p class="foot">La misma vela de septiembre de 2026, medida de las dos formas.</p>
             </div>
           </div>
 
@@ -486,8 +484,8 @@
               <div class="bigIco" style="color: var(--amber); background: rgba(251, 176, 59, 0.1)">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 18l3-7h12l3 7z" /><path d="M7.5 11l2-5h5l2 5" /></svg>
               </div>
-              <h4>El oro, desde el futuro GC de COMEX</h4>
-              <p>El oro al contado (XAUUSD) no tiene volumen real, así que JAYCE FLOW lee el futuro GC de COMEX.</p>
+              <h4>Lee el libro completo</h4>
+              <p>Agresión, absorción, muros, VWAP y valor salen de la data que conecta 1house, operación por operación.</p>
             </div>
             <div class="card reveal" style="--d: 0.08s">
               <div class="confirm" id="confirm" aria-hidden="true"><i style="height: 30px"></i><i style="height: 22px"></i><i style="height: 38px"></i><i class="c" style="height: 44px"></i><i class="c" style="height: 50px"></i><span class="cfLbl">Leyendo</span></div>
@@ -503,39 +501,6 @@
             </div>
           </div>
 
-          <div class="versus">
-            <div class="card vs vs--pro reveal" style="--d: 0s">
-              <div class="vsTop"><h4>Pro</h4><span class="state state--build"><i></i>Por la API</span></div>
-              <p class="where">Dentro de 1house.tv y en QuanTrade</p>
-              <ul>
-                <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e5534a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>El libro de órdenes completo</li>
-                <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e5534a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>Órdenes grandes e icebergs reales</li>
-                <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e5534a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>El delta real de la bolsa</li>
-              </ul>
-            </div>
-            <div class="card vs reveal" style="--d: 0.08s">
-              <div class="vsTop"><h4>TradingView</h4><span class="state">Indicador</span></div>
-              <p class="where">Para quien opera desde TradingView</p>
-              <ul>
-                <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(229, 229, 230,.6)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8" /><path d="M12 8v4.5" /><circle cx="12" cy="15.6" r=".5" /></svg>Trabaja con delta estimado, y lo avisa en pantalla</li>
-                <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(229, 229, 230,.6)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8" /><path d="M12 8v4.5" /><circle cx="12" cy="15.6" r=".5" /></svg>Sin libro de órdenes, los muros se reemplazan por zonas defendidas</li>
-                <li><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="rgba(229, 229, 230,.6)" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8" /><path d="M12 8v4.5" /><circle cx="12" cy="15.6" r=".5" /></svg>Necesita plan Premium y datos de COMEX en tiempo real, porque sin ellos llega con 10 minutos de retraso</li>
-              </ul>
-            </div>
-          </div>
-
-          <div class="plan reveal">
-            <div class="planHead">
-              <h3>El diseño está cerrado y <span class="g">empezó la construcción</span></h3>
-            </div>
-            <div class="steps">
-              <div class="step now"><div class="dot">1</div><b>Bajar el historial del oro con datos reales</b><p>De 2016 a 2026.</p></div>
-              <div class="step"><div class="dot">2</div><b>Medir cada estado del cerebro contra el azar</b><p>Lo que no lo supere se muestra solo como lectura de contexto.</p></div>
-              <div class="step"><div class="dot">3</div><b>Montarlo en QuanTrade y abrir la API hacia 1house</b><p>Los cálculos corren en QuanTrade y llegan listos.</p></div>
-              <div class="step"><div class="dot">4</div><b>Hacer la versión para TradingView</b><p>Con delta estimado y zonas defendidas.</p></div>
-            </div>
-            <p class="nameNote"><b>JAYCE FLOW</b> es el nombre de trabajo, y el nombre final lo podemos definir junto con 1house.</p>
-          </div>
         </div>
       </section>
 
@@ -543,11 +508,11 @@
       <section class="sec gold" id="oro">
         <div class="wrap">
           <div class="prodHead reveal">
-            <span class="tag tag--amber">En investigación</span>
-            <div class="prodName"><span class="goldName">Indicador del oro</span><small>Intradía, para quien opera el oro al contado (XAUUSD) en TradingView</small></div>
+            <span class="tag tag--amber">XAUUSD</span>
+            <div class="prodName"><span class="goldName">Dos indicadores del oro</span><small>Intradía, para quien opera el oro al contado</small></div>
             <p class="quote">
-              Próximamente, un indicador intradía para el oro que estamos probando con <span class="gb">datos reales del mercado</span> y con
-              el spread real de cada hora.
+              Dos indicadores intradía para el oro, probados con <span class="gb">datos reales del mercado</span> y con el spread real de cada
+              hora.
             </p>
           </div>
 
@@ -555,7 +520,7 @@
             <div class="card gs reveal" style="--d: 0s">
               <div class="n num" data-count="14">0</div>
               <div>
-                <b>modelos intradía de oro revisados</b>
+                <b>modelos intradía de oro revisados antes de construirlos</b>
                 <p>De estudios académicos, bancos y blogs técnicos, y ninguno trae una prueba independiente que demuestre ganancia con costos.</p>
               </div>
             </div>
@@ -569,8 +534,8 @@
           </div>
 
           <div class="secHead reveal" style="margin: clamp(70px, 9vw, 110px) auto 44px">
-            <h2 style="font-size: clamp(30px, 4vw, 48px)">Cómo lo <span class="g">vamos a probar</span></h2>
-            <p class="lead">También revisamos los indicadores gratuitos más usados de TradingView y MQL5, y con eso definimos qué probar y con qué reglas.</p>
+            <h2 style="font-size: clamp(30px, 4vw, 48px)">Cómo <span class="g">los probamos</span></h2>
+            <p class="lead">También revisamos los indicadores gratuitos más usados de TradingView y MQL5, y con eso fijamos qué probar y con qué reglas.</p>
           </div>
           <div class="tests">
             <div class="card test reveal" style="--d: 0s">
@@ -588,10 +553,6 @@
               <h4>En periodos separados</h4>
               <p>Para ver si funciona en el mercado de antes y en el de ahora.</p>
             </div>
-          </div>
-          <div class="next reveal">
-            <span>Lo que sigue es bajar el historial de 1 minuto del oro de dxFeed, y después vienen con el mismo método</span>
-            <span class="state">Petróleo</span><span class="state">Libra · GBPUSD</span>
           </div>
         </div>
       </section>
@@ -626,7 +587,7 @@
                 </div>
                 <div class="chan">
                   <div class="av"><img src="assets/isotype.svg" alt="" /></div>
-                  <div><b>QuanTrade</b><small>Davinci MAG y JAYCE FLOW en vivo · Nasdaq</small></div>
+                  <div><b>QuanTrade</b><small>Davinci MAG y Quant Flow en vivo · Nasdaq</small></div>
                   <span class="follow">Follow</span>
                 </div>
               </div>
@@ -636,7 +597,7 @@
                 <div class="ent"><div class="t"><span>10:07</span><span>Nasdaq</span></div><b>Venta · Modelo 3</b><span class="ko">Stop tocado</span></div>
                 <div class="ent"><div class="t"><span>10:34</span><span>Nasdaq</span></div><b>Compra · Modelo 2</b><span class="be">Salió en la entrada</span></div>
                 <div class="ent"><div class="t"><span>10:52</span><span>Nasdaq</span></div><b>Venta · Modelo 1</b><span class="run"><i class="pulse"></i>En curso</span></div>
-                <div class="ohBrain"><small>JAYCE FLOW ahora</small><b>Compra agresiva · el precio responde</b><span>4 de 6 motores de acuerdo</span></div>
+                <div class="ohBrain"><small>Quant Flow ahora</small><b>Compra agresiva · el precio responde</b><span>4 de 6 motores de acuerdo</span></div>
               </div>
             </div>
           </div>
@@ -644,7 +605,7 @@
 
           <div class="liveTxt">
             <div class="card reveal" style="--d: 0s"><h4>Dentro de la plataforma</h4><p>El canal vive en 1house, al lado de los educadores que la comunidad ya sigue.</p></div>
-            <div class="card reveal" style="--d: 0.08s"><h4>Los indicadores en tiempo real</h4><p>Davinci MAG y JAYCE FLOW operando en el gráfico mientras el mercado se mueve.</p></div>
+            <div class="card reveal" style="--d: 0.08s"><h4>Los indicadores en tiempo real</h4><p>Davinci MAG y Quant Flow operando en el gráfico mientras el mercado se mueve.</p></div>
             <div class="card reveal" style="--d: 0.16s"><h4>Aciertos y pérdidas</h4><p>El canal muestra cada operación como terminó, también las que tocan el stop.</p></div>
           </div>
         </div>
@@ -660,7 +621,7 @@
           </div>
           <div class="stdGrid reveal">
             <div class="stdItem"><span class="ckm" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span class="k">01</span><h4>Paridad primero</h4><p>Cada indicador se escribe en Python y se compara operación por operación con su versión de TradingView antes de usarlo.</p></div>
-            <div class="stdItem"><span class="ckm" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span class="k">02</span><h4>Datos oficiales</h4><p>Velas de 1 minuto de Binance verificadas, futuros de CME y el libro completo de CME y COMEX a través de dxFeed.</p></div>
+            <div class="stdItem"><span class="ckm" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span class="k">02</span><h4>Datos oficiales</h4><p>Cada indicador se prueba sobre historiales oficiales del mercado, como los futuros de CME de 2010 a 2026.</p></div>
             <div class="stdItem"><span class="ckm" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span class="k">03</span><h4>Reglas fijadas antes</h4><p>Las reglas de cada prueba se escriben antes de mirar los resultados.</p></div>
             <div class="stdItem"><span class="ckm" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span class="k">04</span><h4>Costos reales</h4><p>Cada prueba descuenta lo que cuesta operar: comisiones en futuros y el spread de cada hora en el oro.</p></div>
             <div class="stdItem"><span class="ckm" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span><span class="k">05</span><h4>Contra el azar</h4><p>Cada lectura se compara con entradas al azar que usan el mismo stop y la misma salida.</p></div>
@@ -705,29 +666,23 @@
             <div class="card side side--qt reveal" style="--d: 0s">
               <div class="sideHead"><img src="assets/lockup-on-dark.svg" alt="QuanTrade" /></div>
               <ul class="todo">
-                <li><span class="ck"></span><div>Correr la prueba de paridad del Python en Nasdaq y S&amp;P 500<small>y entregar el paquete técnico de Davinci MAG a 1house.</small></div></li>
-                <li><span class="ck"></span><div>Entregar los requisitos técnicos de Davinci MAG<small>Qué datos necesita y en qué formato, directo al equipo técnico de 1house.</small></div></li>
-                <li><span class="ck"></span><div>Medir JAYCE FLOW en el oro y abrir la API hacia 1house</div></li>
+                <li><span class="ck"></span><div>Entregar los seis scripts<small>Davinci MAG, el segundo indicador de Nasdaq y S&amp;P 500, los dos del oro, el del petróleo y el de la libra.</small></div></li>
+                <li><span class="ck"></span><div>Entregar el motor de Quant Flow y el gráfico de QuanTrade<small>Con los requisitos técnicos para que el equipo de 1house conecte su data.</small></div></li>
                 <li><span class="ck"></span><div>Montar los canales de QuanTrade dentro de la plataforma</div></li>
               </ul>
             </div>
             <div class="card side side--house reveal" style="--d: 0.08s">
               <div class="sideHead"><img src="assets/1house-wordmark.png" alt="1HOUSE.TV" style="height: 16px" /></div>
               <ul class="todo">
+                <li><span class="ck"></span><div>Conectar su data al motor de Quant Flow<small>La data es de 1house: QuanTrade pone el algoritmo y el gráfico.</small></div></li>
+                <li><span class="ck"></span><div>Integrar el gráfico de QuanTrade con su equipo técnico</div></li>
                 <li><span class="ck"></span><div>Dar acceso técnico para cerrar la revisión de seguridad<small>Acceso al repositorio del sitio y al panel de la base de datos, o aplicar los cambios con nuestra guía.</small></div></li>
-                <li><span class="ck"></span><div>Diseñar la conexión por API con su equipo técnico</div></li>
-                <li><span class="ck"></span><div>Resolver la licencia de redistribución de datos de CME<small>CME cobra por pantalla, y la licencia hace falta para mostrar JAYCE FLOW a la comunidad.</small></div></li>
-                <li><span class="ck"></span><div>Elegir con nosotros el nombre final de JAYCE FLOW</div></li>
               </ul>
             </div>
           </div>
           <div class="card launch reveal">
-            <h4>Antes del lanzamiento</h4>
-            <div class="launchGrid">
-              <div><b>Licencia de datos de CME</b>Mostrar datos de CME a 7.000 usuarios exige una licencia de redistribución, que se resuelve antes de abrir JAYCE FLOW.</div>
-              <div><b>TradingView Premium</b>La versión de TradingView necesita plan Premium y datos de COMEX en tiempo real; sin ellos llega con 10 minutos de retraso.</div>
-              <div><b>Marketplace de 1house</b>Pide el usuario de TradingView del comprador, y TradingView exige publicar el script como público por invitación desde una cuenta Premium o Ultimate.</div>
-            </div>
+            <h4>Para vender los scripts en el Marketplace de 1house</h4>
+            <p class="launchOne">El Marketplace pide el usuario de TradingView del comprador, y TradingView exige publicar el script como público por invitación desde una cuenta Premium o Ultimate.</p>
           </div>
         </div>
       </section>
@@ -741,8 +696,8 @@
             <span class="x">×</span>
             <img class="oh" src="assets/1house-wordmark.png" alt="1HOUSE.TV" />
           </div>
-          <h2>QuanTrade calcula con datos reales, y <span class="g">1house.tv lo pone en manos</span> de su comunidad</h2>
-          <p class="lead">Indicadores propios, order flow con datos de la bolsa y canales en vivo, montados dentro de la plataforma que su comunidad ya usa.</p>
+          <h2>1house pone la data y la comunidad, <span class="g">QuanTrade pone el motor</span> y los indicadores</h2>
+          <p class="lead">Seis indicadores, el motor Quant Flow y canales en vivo, montados dentro de la plataforma que su comunidad ya usa.</p>
         </div>
       </section>
     </main>
@@ -760,7 +715,7 @@
         </p>
         <p>
           TradingView es una marca de TradingView, Inc. Los indicadores funcionan en TradingView, que no patrocina ni respalda a QuanTrade ni a
-          1house.tv. CME, COMEX, Binance y dxFeed son marcas de sus dueños.
+          1house.tv. CME es marca de su dueño.
         </p>
         <p>Preparado por QuanTrade para 1house.tv · 28 de noviembre de 2026.</p>
       </div>
