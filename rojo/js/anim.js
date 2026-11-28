@@ -560,6 +560,15 @@
         }
         tickBar(bars[bars.length - 1]);
       },
+      shock(size) {
+        const b = bars[bars.length - 1];
+        b.c = round(b.c * (1 + size));
+        b.h = Math.max(b.h, b.c);
+        b.l = Math.min(b.l, b.c);
+        b.v += 8;
+        sigma = Math.min(sigma * 1.8, vol * 2.6);
+        drift = size > 0 ? vol * 0.5 : -vol * 0.5;
+      },
     };
   }
 
@@ -570,12 +579,13 @@
     return out;
   }
 
-  /* Dibuja un gráfico de terminal: rejilla, volumen, velas, EMA, eje y etiqueta del último precio */
+  /* Dibuja un gráfico de terminal: rejilla, volumen, velas (o área), EMA, eje y etiqueta del último precio.
+     Devuelve la geometría para que cada escena dibuje encima lo suyo. */
   function terminal(ctx, w, h, m, o) {
     const { bars } = m;
     const axisW = o.axis === false ? 0 : w < 340 ? 46 : 54;
-    const volH = h * 0.16;
-    const top = 8;
+    const volH = h * 0.15;
+    const top = o.padTop || 8;
     const bottom = h - volH - 6;
     const cw = (w - axisW) / bars.length;
     let lo = Infinity;
@@ -584,13 +594,11 @@
       lo = Math.min(lo, b.l);
       hi = Math.max(hi, b.h);
     });
-    const extra = o.extra ? o.extra() : [];
-    extra.forEach((v) => {
+    (o.extra ? o.extra() : []).forEach((v) => {
       lo = Math.min(lo, v);
       hi = Math.max(hi, v);
     });
     const pad = (hi - lo) * 0.08 || 1;
-    // el rango se mueve con suavidad para que el gráfico no salte
     o.range = o.range || { lo: lo - pad, hi: hi + pad };
     o.range.lo = lerp(o.range.lo, lo - pad, 0.12);
     o.range.hi = lerp(o.range.hi, hi + pad, 0.12);
@@ -598,7 +606,7 @@
     const H = o.range.hi;
     const Y = (v) => top + (1 - (v - L) / (H - L)) * (bottom - top);
     const X = (i) => i * cw + cw / 2;
-    ctx.clearRect(0, 0, w, h);
+    if (!o.noClear) ctx.clearRect(0, 0, w, h);
     // rejilla y eje
     ctx.strokeStyle = "rgba(229, 229, 230,0.05)";
     ctx.lineWidth = 1;
@@ -615,77 +623,88 @@
         ctx.fillText(o.fmt(H - (g / 3) * (H - L)), w - axisW + 6, y + 3);
       }
     }
+    if (o.under) o.under({ X, Y, cw, axisW, top, bottom, w, h });
     // volumen
     const vmax = Math.max(...bars.map((b) => b.v)) || 1;
     bars.forEach((b, i) => {
       const vh = (b.v / vmax) * volH;
+      ctx.globalAlpha = o.dim ? o.dim(b, i) : 1;
       ctx.fillStyle = b.c >= b.o ? "rgba(34,197,94,0.28)" : "rgba(239,68,68,0.28)";
       ctx.fillRect(X(i) - cw * 0.32, h - vh, cw * 0.64, vh);
     });
-    // marcas de sesión
-    if (o.session) {
-      bars.forEach((b, i) => {
-        if (b.id % o.session.every !== 0) return;
-        const x = X(i) - cw / 2;
-        ctx.strokeStyle = "rgba(229, 83, 74,0.55)";
-        ctx.setLineDash([3, 3]);
-        ctx.beginPath();
-        ctx.moveTo(x, top);
-        ctx.lineTo(x, h);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = "rgba(229, 83, 74,0.85)";
-        ctx.font = `700 9.5px ${FONT}`;
-        ctx.fillText(o.session.label, x + 4, top + 10);
-      });
-    }
-    // velas
-    bars.forEach((b, i) => {
-      const up = b.c >= b.o;
-      ctx.strokeStyle = ctx.fillStyle = up ? C.buy : C.sell;
-      const x = Math.round(X(i)) + 0.5;
-      ctx.beginPath();
-      ctx.moveTo(x, Y(b.h));
-      ctx.lineTo(x, Y(b.l));
-      ctx.stroke();
-      const bw = Math.max(1.5, cw * 0.66);
-      const y1 = Y(Math.max(b.o, b.c));
-      ctx.fillRect(x - bw / 2, y1, bw, Math.max(1, Y(Math.min(b.o, b.c)) - y1));
-    });
-    // EMA del indicador
+    ctx.globalAlpha = 1;
     const closes = bars.map((b) => b.c);
+    if (o.style === "area") {
+      const g = ctx.createLinearGradient(0, top, 0, bottom);
+      g.addColorStop(0, o.areaTop || "rgba(251,176,59,0.35)");
+      g.addColorStop(1, "rgba(251,176,59,0)");
+      ctx.beginPath();
+      closes.forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v))));
+      ctx.lineTo(X(closes.length - 1), bottom);
+      ctx.lineTo(X(0), bottom);
+      ctx.closePath();
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.beginPath();
+      closes.forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v))));
+      ctx.strokeStyle = o.accent;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.lineWidth = 1;
+    } else {
+      bars.forEach((b, i) => {
+        const up = b.c >= b.o;
+        ctx.globalAlpha = o.dim ? o.dim(b, i) : 1;
+        ctx.strokeStyle = ctx.fillStyle = up ? C.buy : C.sell;
+        const x = Math.round(X(i)) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(x, Y(b.h));
+        ctx.lineTo(x, Y(b.l));
+        ctx.stroke();
+        const bw = Math.max(1.5, cw * 0.66);
+        const y1 = Y(Math.max(b.o, b.c));
+        ctx.fillRect(x - bw / 2, y1, bw, Math.max(1, Y(Math.min(b.o, b.c)) - y1));
+      });
+      ctx.globalAlpha = 1;
+    }
     const fast = ema(closes, 9);
     const slow = ema(closes, 21);
-    ctx.strokeStyle = o.accent;
-    ctx.lineWidth = 1.3;
-    ctx.beginPath();
-    fast.forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v))));
-    ctx.stroke();
-    ctx.lineWidth = 1;
-    // señales por cruce de medias
+    if (o.ema !== false) {
+      ctx.strokeStyle = o.accent;
+      ctx.globalAlpha = o.style === "area" ? 0.5 : 1;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      fast.forEach((v, i) => (i ? ctx.lineTo(X(i), Y(v)) : ctx.moveTo(X(i), Y(v))));
+      ctx.stroke();
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 1;
+    }
     const sigs = [];
     for (let i = 22; i < bars.length; i++) {
       const up = fast[i - 1] <= slow[i - 1] && fast[i] > slow[i];
       const dn = fast[i - 1] >= slow[i - 1] && fast[i] < slow[i];
       if ((up && o.side !== "sell") || (dn && o.side !== "buy")) sigs.push({ i, dir: up ? 1 : -1 });
     }
-    sigs.forEach(({ i, dir }) => {
-      const b = bars[i];
-      const x = X(i);
-      const y = dir > 0 ? Y(b.l) + 8 : Y(b.h) - 8;
-      ctx.fillStyle = dir > 0 ? C.buy : C.sell;
-      ctx.beginPath();
-      ctx.moveTo(x, y + (dir > 0 ? -5 : 5));
-      ctx.lineTo(x + 5, y + (dir > 0 ? 4 : -4));
-      ctx.lineTo(x - 5, y + (dir > 0 ? 4 : -4));
-      ctx.fill();
-    });
-    // niveles de la última señal (Smart Scaling)
+    if (!o.noSignals)
+      sigs.forEach(({ i, dir }) => {
+        if (o.dim && o.dim(bars[i], i) < 1) return;
+        const b = bars[i];
+        const x = X(i);
+        const y = dir > 0 ? Y(b.l) + 8 : Y(b.h) - 8;
+        ctx.fillStyle = dir > 0 ? C.buy : C.sell;
+        ctx.beginPath();
+        ctx.moveTo(x, y + (dir > 0 ? -5 : 5));
+        ctx.lineTo(x + 5, y + (dir > 0 ? 4 : -4));
+        ctx.lineTo(x - 5, y + (dir > 0 ? 4 : -4));
+        ctx.fill();
+      });
     if (o.levels && sigs.length) {
       const { i, dir } = sigs[sigs.length - 1];
       const b = bars[i];
       const ext = dir > 0 ? Math.min(...bars.slice(Math.max(0, i - 3), i + 1).map((x) => x.l)) : Math.max(...bars.slice(Math.max(0, i - 3), i + 1).map((x) => x.h));
-      const risk = Math.abs(b.c - ext) || b.c * 0.001;
+      const bh = Math.max(...bars.map((x) => x.h));
+      const bl = Math.min(...bars.map((x) => x.l));
+      const risk = Math.min(Math.abs(b.c - ext) || b.c * 0.001, (bh - bl) * 0.16);
       const lv = [
         [b.c, "rgba(245,243,255,0.9)", []],
         [b.c - dir * risk, C.sell, [4, 3]],
@@ -697,23 +716,23 @@
       const xs = Math.min(X(i), (w - axisW) * 0.62);
       const names = ["Entrada", "Stop", "Objetivo 1", "Objetivo 2", "Objetivo 3"];
       lv.forEach(([v, col, d], j) => {
-        ctx.strokeStyle = col;
-        ctx.setLineDash(d);
+        const done = o.checks !== undefined && j >= 2 && j - 2 < o.checks;
+        ctx.strokeStyle = done ? C.buy : col;
+        ctx.setLineDash(done ? [] : d);
         ctx.beginPath();
         ctx.moveTo(xs, Y(v));
         ctx.lineTo(w - axisW, Y(v));
         ctx.stroke();
-        if (o.labels) {
-          ctx.fillStyle = col;
-          ctx.font = `600 10px ${FONT}`;
+        if (o.labels || (o.checks !== undefined && j >= 2)) {
+          ctx.fillStyle = done ? C.buy : col;
+          ctx.font = `700 10px ${FONT}`;
           ctx.textAlign = "right";
-          ctx.fillText(names[j], w - axisW - 6, Y(v) - 4);
+          ctx.fillText(done ? `${names[j]} ✓` : names[j], w - axisW - 6, Y(v) - 4);
           ctx.textAlign = "left";
         }
       });
       ctx.setLineDash([]);
     }
-    // último precio
     const last = bars[bars.length - 1];
     const ly = Y(last.c);
     const col = last.c >= last.o ? C.buy : C.sell;
@@ -736,6 +755,7 @@
       ctx.fillText(o.fmt(last.c), w - axisW / 2, ly + 3.5);
       ctx.textAlign = "left";
     }
+    return { X, Y, cw, axisW, top, bottom, w, h, sigs, L, H };
   }
 
   function runTerminal(cv, m, o, msPerTick = 200) {
@@ -758,22 +778,343 @@
 
   const fmtP = (dec) => (v) => v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec });
 
-  /* ───────── Los seis scripts ───────── */
-  function scripts() {
-    const SPEC = [
-      { price: 97850, vol: 0.0011, tick: 0.5, dec: 1, accent: C.blue2, levels: true },
-      { price: 21640, vol: 0.0007, tick: 0.25, dec: 2, accent: C.blue1, session: { every: 30, label: "09:30" }, side: "buy" },
-      { price: 6085, vol: 0.0006, tick: 0.25, dec: 2, accent: "#e5e5e6", side: "sell", bias: -0.25 },
-      { price: 4262.4, vol: 0.0006, tick: 0.1, dec: 1, accent: C.amber },
-      { price: 68.42, vol: 0.0012, tick: 0.01, dec: 2, accent: "#C9CED6" },
-      { price: 1.2745, vol: 0.0004, tick: 0.0001, dec: 4, accent: "#9AA7FF" },
-    ];
-    $$("canvas[data-scr]").forEach((cv) => {
-      const k = Number(cv.dataset.scr);
-      const sp = SPEC[k];
-      const m = market({ seed: 900 + k * 31, price: sp.price, vol: sp.vol, tick: sp.tick, bias: sp.bias || 0, n: 48 });
-      runTerminal(cv, m, { accent: sp.accent, fmt: fmtP(sp.dec), session: sp.session, side: sp.side, levels: sp.levels }, 180 + k * 15);
+  /* Chip de texto sobre el gráfico */
+  function chip(ctx, x, y, txt, fg, bg, align = "left") {
+    ctx.font = `700 10.5px ${FONT}`;
+    const tw = ctx.measureText(txt).width + 14;
+    const x0 = align === "right" ? x - tw : align === "center" ? x - tw / 2 : x;
+    ctx.fillStyle = bg;
+    roundRect(ctx, x0, y, tw, 19, 5);
+    ctx.fill();
+    ctx.fillStyle = fg;
+    ctx.textAlign = "left";
+    ctx.fillText(txt, x0 + 7, y + 13);
+    return tw;
+  }
+
+  /* Corre una escena: el mercado avanza tick a tick y la escena dibuja con su propio reloj */
+  function scene(cv, msPerTick, draw) {
+    let acc = 0;
+    let last = 0;
+    let t0 = 0;
+    loop(cv, (now) => {
+      if (!t0) t0 = now;
+      const dt = last ? Math.min(250, now - last) : 0;
+      last = now;
+      if (!reduced) acc += dt;
+      const ticks = Math.floor(acc / msPerTick);
+      acc -= ticks * msPerTick;
+      const { ctx, w, h } = fit(cv);
+      draw(ctx, w, h, reduced ? 4000 : now - t0, ticks);
     });
+  }
+
+  /* ───────── Los seis scripts: cada uno con su propia escena ───────── */
+  function scripts() {
+    const cvs = $$("canvas[data-scr]");
+    const get = (k) => cvs.find((c) => Number(c.dataset.scr) === k);
+
+    // 01 · Smart Scaling: recorre bitcoin, Nasdaq y S&P 500 y escala la salida objetivo por objetivo
+    {
+      const cv = get(0);
+      const mk = [
+        { name: "BTC", m: market({ seed: 901, price: 97850, vol: 0.0011, tick: 0.5, n: 48 }), o: { accent: C.blue2, fmt: fmtP(1), levels: true } },
+        { name: "NQ", m: market({ seed: 902, price: 21640, vol: 0.0007, tick: 0.25, n: 48 }), o: { accent: C.blue2, fmt: fmtP(2), levels: true } },
+        { name: "ES", m: market({ seed: 903, price: 6085, vol: 0.0006, tick: 0.25, n: 48 }), o: { accent: C.blue2, fmt: fmtP(2), levels: true } },
+      ];
+      const CYCLE = 6000;
+      scene(cv, 190, (ctx, w, h, t, ticks) => {
+        const idx = Math.floor(t / CYCLE) % 3;
+        const p = (t % CYCLE) / CYCLE;
+        const cur = mk[idx];
+        for (let i = 0; i < ticks; i++) mk.forEach((x) => x.m.tick());
+        cur.o.checks = p < 0.25 ? 0 : p < 0.45 ? 1 : p < 0.65 ? 2 : 3;
+        const fade = Math.min(ease(p / 0.08), ease((1 - p) / 0.08));
+        ctx.clearRect(0, 0, w, h);
+        ctx.globalAlpha = 1;
+        ctx.save();
+        ctx.globalAlpha = 0.25 + 0.75 * fade;
+        terminal(ctx, w, h, cur.m, Object.assign(cur.o, { padTop: 30, noClear: true }));
+        ctx.restore();
+        let x = 8;
+        mk.forEach((m2, j) => {
+          x += chip(ctx, x, 6, m2.name, j === idx ? "#fff" : "rgba(229, 229, 230,0.55)", j === idx ? C.blue1 : "rgba(255,255,255,0.06)") + 5;
+        });
+        chip(ctx, x + 4, 6, `Escalando · ${cur.o.checks}/3`, C.blue2, "rgba(187, 28, 25,0.16)");
+      });
+    }
+
+    // 02 · Nasdaq en apertura: pre-apertura apagada, zoom a las 09:30, se activa y marca
+    {
+      const cv = get(1);
+      const m = market({ seed: 921, price: 21640, vol: 0.0007, tick: 0.25, n: 48 });
+      const o = { accent: C.blue1, fmt: fmtP(2), side: "buy", padTop: 30 };
+      const CYCLE = 9000;
+      let openId = null;
+      scene(cv, 210, (ctx, w, h, t, ticks) => {
+        for (let i = 0; i < ticks; i++) m.tick();
+        const p = (t % CYCLE) / CYCLE;
+        const ids = m.bars.map((b) => b.id);
+        if (openId === null || p < 0.02 || !ids.includes(openId)) openId = m.bars[m.bars.length - 14].id;
+        const oi = ids.indexOf(openId);
+        const active = p > 0.32;
+        o.dim = (b) => (b.id < openId ? 0.28 : active ? 1 : 0.28);
+        o.noSignals = !active;
+        const zoom = p < 0.18 ? 1 : p < 0.32 ? lerp(1, 1.7, ease((p - 0.18) / 0.14)) : p < 0.72 ? 1.7 : lerp(1.7, 1, ease((p - 0.72) / 0.16));
+        ctx.clearRect(0, 0, w, h);
+        const axisW = w < 340 ? 46 : 54;
+        const cw = (w - axisW) / m.bars.length;
+        const ox = oi * cw;
+        ctx.save();
+        ctx.translate(ox, h * 0.45);
+        ctx.scale(zoom, zoom);
+        ctx.translate(-ox, -h * 0.45);
+        const g = terminal(ctx, w, h, m, Object.assign(o, { noClear: true }));
+        // línea de apertura
+        ctx.strokeStyle = active ? C.blue2 : "rgba(229, 83, 74,0.6)";
+        ctx.lineWidth = active ? 2 : 1;
+        ctx.setLineDash(active ? [] : [3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(ox, 0);
+        ctx.lineTo(ox, h);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1;
+        // rango de apertura y ruptura
+        if (p > 0.4) {
+          const first = m.bars.slice(oi, oi + 5);
+          if (first.length) {
+            const rh = Math.max(...first.map((b) => b.h));
+            const rl = Math.min(...first.map((b) => b.l));
+            const a = ease((p - 0.4) / 0.1);
+            ctx.globalAlpha = a;
+            ctx.fillStyle = "rgba(187, 28, 25,0.14)";
+            ctx.strokeStyle = "rgba(229, 83, 74,0.7)";
+            ctx.fillRect(ox, g.Y(rh), (w - axisW) - ox, g.Y(rl) - g.Y(rh));
+            ctx.strokeRect(ox, g.Y(rh), (w - axisW) - ox, g.Y(rl) - g.Y(rh));
+            ctx.globalAlpha = 1;
+          }
+        }
+        ctx.restore();
+        if (p > 0.2) {
+          const pulse = active ? 0 : 0.5 + 0.5 * Math.sin(t / 120);
+          chip(ctx, 8, 6, "09:30 · Apertura", "#fff", `rgba(187, 28, 25,${0.55 + pulse * 0.4})`);
+        } else chip(ctx, 8, 6, "Pre-apertura", "rgba(229, 229, 230,0.7)", "rgba(255,255,255,0.07)");
+        if (active) chip(ctx, w - 8, 6, "● Activo", C.buy, "rgba(34,197,94,0.16)", "right");
+      });
+    }
+
+    // 03 · S&P 500 en ventas: tendencia bajista, ventas y stop que baja en escalones
+    {
+      const cv = get(2);
+      const m = market({ seed: 933, price: 6085, vol: 0.0006, tick: 0.25, bias: -0.4, n: 48 });
+      const o = { accent: "#e5e5e6", fmt: fmtP(2), side: "sell", padTop: 30 };
+      scene(cv, 200, (ctx, w, h, t, ticks) => {
+        for (let i = 0; i < ticks; i++) m.tick();
+        ctx.clearRect(0, 0, w, h);
+        const tint = ctx.createLinearGradient(0, 0, 0, h);
+        tint.addColorStop(0, "rgba(239,68,68,0.07)");
+        tint.addColorStop(1, "rgba(239,68,68,0)");
+        ctx.fillStyle = tint;
+        ctx.fillRect(0, 0, w, h);
+        const g = terminal(ctx, w, h, m, Object.assign(o, { noClear: true }));
+        // stop móvil en escalones por encima del precio
+        ctx.strokeStyle = "rgba(239,68,68,0.85)";
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        let stop = Infinity;
+        m.bars.forEach((b, i) => {
+          if (i < 10) return;
+          const hi = Math.max(...m.bars.slice(i - 5, i + 1).map((x) => x.h));
+          stop = Math.min(stop, hi);
+          const y = g.Y(stop);
+          if (i === 10) ctx.moveTo(g.X(i), y);
+          else {
+            ctx.lineTo(g.X(i) - g.cw / 2, y);
+            ctx.lineTo(g.X(i) + g.cw / 2, y);
+          }
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const pulse = 0.5 + 0.5 * Math.sin(t / 260);
+        chip(ctx, 8, 6, "▼ Ventas", "#fff", `rgba(239,68,68,${0.55 + pulse * 0.35})`);
+        chip(ctx, w - 62, 6, "Stop móvil", "rgba(239,68,68,0.95)", "rgba(239,68,68,0.12)", "right");
+      });
+    }
+
+    // 04 · Oro: área dorada y franja de noticias del mundo que mueven el precio
+    {
+      const cv = get(3);
+      const m = market({ seed: 944, price: 4262.4, vol: 0.0006, tick: 0.1, n: 48 });
+      const o = { accent: C.amber, fmt: fmtP(1), style: "area", padTop: 34, noSignals: true };
+      const NEWS = [
+        "EE. UU. · Datos de empleo por encima de lo esperado",
+        "Fed · Mantiene las tasas sin cambios",
+        "Medio Oriente · Sube la tensión geopolítica",
+        "Dólar · El índice DXY se debilita",
+        "Bancos centrales · Compras récord de oro",
+        "China · Datos de inflación",
+      ];
+      const marks = [];
+      let lastNews = -1;
+      scene(cv, 200, (ctx, w, h, t, ticks) => {
+        for (let i = 0; i < ticks; i++) m.tick();
+        const ni = Math.floor(t / 6500);
+        if (ni !== lastNews && !reduced) {
+          lastNews = ni;
+          const dir = (ni * 7) % 3 === 0 ? -1 : 1;
+          m.shock(dir * 0.0022);
+          marks.push({ id: m.bars[m.bars.length - 1].id, txt: NEWS[ni % NEWS.length], dir });
+          if (marks.length > 4) marks.shift();
+        }
+        ctx.clearRect(0, 0, w, h);
+        const g = terminal(ctx, w, h, m, Object.assign(o, { noClear: true }));
+        // marcas de noticia en el gráfico
+        marks.forEach((mk) => {
+          const i = m.bars.findIndex((b) => b.id === mk.id);
+          if (i < 0) return;
+          const x = g.X(i);
+          ctx.strokeStyle = "rgba(251,176,59,0.6)";
+          ctx.setLineDash([2, 3]);
+          ctx.beginPath();
+          ctx.moveTo(x, g.top);
+          ctx.lineTo(x, g.bottom);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = C.amber;
+          ctx.beginPath();
+          ctx.arc(x, g.Y(m.bars[i].c), 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(251,176,59,0.35)";
+          ctx.beginPath();
+          ctx.arc(x, g.Y(m.bars[i].c), 4 + ((t / 90) % 10), 0, Math.PI * 2);
+          ctx.stroke();
+        });
+        // franja de noticias
+        ctx.fillStyle = "rgba(10,8,2,0.92)";
+        ctx.fillRect(0, 0, w, 24);
+        ctx.fillStyle = "rgba(251,176,59,0.9)";
+        ctx.fillRect(0, 23, w, 1);
+        const lbl = "NOTICIAS";
+        ctx.font = `800 9.5px ${FONT}`;
+        const lw = ctx.measureText(lbl).width + 16;
+        ctx.fillStyle = C.amber;
+        ctx.fillRect(0, 0, lw, 23);
+        ctx.fillStyle = "#1a1200";
+        ctx.fillText(lbl, 8, 15);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(lw, 0, w - lw, 23);
+        ctx.clip();
+        ctx.font = `600 11px ${FONT}`;
+        const crawl = NEWS.map((n) => `${n}   ·   `).join("");
+        const cw2 = ctx.measureText(crawl).width;
+        const off = (t / 22) % cw2;
+        ctx.fillStyle = "rgba(255,236,200,0.92)";
+        ctx.fillText(crawl + crawl, lw + 8 - off, 15.5);
+        ctx.restore();
+      });
+    }
+
+    // 05 · Petróleo: zonas de oferta y demanda que se encienden al tocarlas
+    {
+      const cv = get(4);
+      const m = market({ seed: 955, price: 68.42, vol: 0.0012, tick: 0.01, n: 48 });
+      const o = { accent: "#C9CED6", fmt: fmtP(2), padTop: 30, noSignals: true };
+      scene(cv, 200, (ctx, w, h, t, ticks) => {
+        for (let i = 0; i < ticks; i++) m.tick();
+        ctx.clearRect(0, 0, w, h);
+        const hiB = m.bars.reduce((a, b) => (b.h > a.h ? b : a));
+        const loB = m.bars.reduce((a, b) => (b.l < a.l ? b : a));
+        const span = hiB.h - loB.l;
+        const zones = [
+          { a: hiB.h, b: hiB.h - span * 0.12, name: "Oferta", col: "239,68,68" },
+          { a: loB.l + span * 0.12, b: loB.l, name: "Demanda", col: "34,197,94" },
+        ];
+        const last = m.bars[m.bars.length - 1];
+        o.under = (g) => {
+          zones.forEach((z) => {
+            const touch = last.h >= z.b && last.l <= z.a;
+            const glow = touch ? 0.22 + 0.12 * Math.sin(t / 140) : 0.1;
+            ctx.fillStyle = `rgba(${z.col},${glow})`;
+            ctx.fillRect(0, g.Y(z.a), g.w - g.axisW, g.Y(z.b) - g.Y(z.a));
+            ctx.strokeStyle = `rgba(${z.col},${touch ? 0.9 : 0.4})`;
+            ctx.strokeRect(0.5, g.Y(z.a) + 0.5, g.w - g.axisW - 1, g.Y(z.b) - g.Y(z.a));
+            ctx.fillStyle = `rgba(${z.col},0.95)`;
+            ctx.font = `700 10px ${FONT}`;
+            ctx.fillText(touch ? `${z.name} · tocada` : z.name, 6, g.Y(z.a) + 12);
+          });
+        };
+        terminal(ctx, w, h, m, Object.assign(o, { noClear: true }));
+        chip(ctx, 8, 6, "Zonas", "#fff", "rgba(201,206,214,0.25)");
+      });
+    }
+
+    // 06 · Libra: sesiones de Asia y Londres, caja de Asia y ruptura en Londres
+    {
+      const cv = get(5);
+      const m = market({ seed: 966, price: 1.2745, vol: 0.0004, tick: 0.0001, n: 48 });
+      const o = { accent: "#9AA7FF", fmt: fmtP(4), padTop: 30, noSignals: true };
+      const DAY = 30;
+      const ASIA = 12;
+      scene(cv, 200, (ctx, w, h, t, ticks) => {
+        for (let i = 0; i < ticks; i++) m.tick();
+        ctx.clearRect(0, 0, w, h);
+        o.under = (g) => {
+          let i = 0;
+          while (i < m.bars.length) {
+            const ph = m.bars[i].id % DAY;
+            if (ph < ASIA) {
+              let j = i;
+              while (j < m.bars.length && m.bars[j].id % DAY < ASIA) j++;
+              const seg = m.bars.slice(i, j);
+              const bh = Math.max(...seg.map((b) => b.h));
+              const bl = Math.min(...seg.map((b) => b.l));
+              const x0 = g.X(i) - g.cw / 2;
+              const x1 = g.X(j - 1) + g.cw / 2;
+              ctx.fillStyle = "rgba(154,167,255,0.08)";
+              ctx.fillRect(x0, g.Y(bh), x1 - x0, g.Y(bl) - g.Y(bh));
+              ctx.strokeStyle = "rgba(154,167,255,0.6)";
+              ctx.setLineDash([3, 3]);
+              ctx.strokeRect(x0 + 0.5, g.Y(bh) + 0.5, x1 - x0 - 1, g.Y(bl) - g.Y(bh));
+              ctx.setLineDash([]);
+              ctx.fillStyle = "rgba(154,167,255,0.9)";
+              ctx.font = `700 9.5px ${FONT}`;
+              ctx.fillText("Asia", x0 + 4, g.Y(bh) - 4);
+              if (j < m.bars.length) {
+                const xl = g.X(j) - g.cw / 2;
+                ctx.strokeStyle = "rgba(255,255,255,0.35)";
+                ctx.beginPath();
+                ctx.moveTo(xl, g.top);
+                ctx.lineTo(xl, g.bottom);
+                ctx.stroke();
+                ctx.fillStyle = "rgba(255,255,255,0.75)";
+                ctx.fillText("Londres", xl + 4, g.top + 10);
+                // primera vela que rompe la caja
+                for (let q = j; q < Math.min(m.bars.length, j + 12); q++) {
+                  const b = m.bars[q];
+                  if (b.c > bh || b.c < bl) {
+                    const up = b.c > bh;
+                    ctx.fillStyle = up ? C.buy : C.sell;
+                    const y = up ? g.Y(b.l) + 9 : g.Y(b.h) - 9;
+                    ctx.beginPath();
+                    ctx.moveTo(g.X(q), y + (up ? -5 : 5));
+                    ctx.lineTo(g.X(q) + 5, y + (up ? 4 : -4));
+                    ctx.lineTo(g.X(q) - 5, y + (up ? 4 : -4));
+                    ctx.fill();
+                    break;
+                  }
+                }
+              }
+              i = j;
+            } else i++;
+          }
+        };
+        terminal(ctx, w, h, m, Object.assign(o, { noClear: true }));
+        const ph = m.bars[m.bars.length - 1].id % DAY;
+        chip(ctx, 8, 6, ph < ASIA ? "Sesión de Asia" : "Sesión de Londres", "#fff", ph < ASIA ? "rgba(154,167,255,0.35)" : "rgba(187, 28, 25,0.55)");
+      });
+    }
   }
 
   /* Presentar con el teclado: flechas, Av Pág / Re Pág y espacio saltan de sección en sección */
