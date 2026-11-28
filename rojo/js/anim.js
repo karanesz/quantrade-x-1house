@@ -1361,8 +1361,8 @@
           const entTxt = `▶ ENTRY ${num(t.entry)}`;
           const maxE = st.fx + (plotW - 6 - sx) / st.z - ctx.measureText(entTxt).width;
           ctx.fillText(entTxt, Math.min(px2 + 4 / st.z, maxE), yE + 3 / st.z);
-          pill(px2, Y(lv[0]), `● TP1 ${num(lv[0])} (+${num(pip(lv[0]))} pips)`, bx.hits[0] ? "#089981" : "rgba(120,123,134,0.92)");
-          pill(px2, Y(lv[1]), `● TP2 ${num(lv[1])} (+${num(pip(lv[1]))} pips)`, bx.hits[1] ? "#089981" : "rgba(120,123,134,0.92)");
+          pill(px2, Y(lv[0]), `● TP1 ${num(lv[0])} (+${num(pip(lv[0]))} pips)`, "rgba(120,123,134,0.92)");
+          pill(px2, Y(lv[1]), `● TP2 ${num(lv[1])} (+${num(pip(lv[1]))} pips)`, "rgba(120,123,134,0.92)");
           pill(px2 - 14 / st.z, Y(lv[2]), `TP3 ${num(lv[2])} (+${num(pip(lv[2]))} pips)${bx.hits[2] ? " ✓" : ""}`, "#2962ff");
         });
       if (cfg.mag)
@@ -2373,7 +2373,7 @@
       t0: 8 * 60 + 30,
       dateLabel: "jue 24 Sep '26",
       revealFrom: 18,
-      boxBars: 4,
+      boxBars: 3,
       barMs: 160,
       path: magPath,
       variants: [
@@ -2390,7 +2390,7 @@
       tick: 0.25,
       dec: 2,
       noise: 11,
-      rMax: 1.4,
+      rMax: 0.9,
       view: 50,
       side: "sell",
       pills: true,
@@ -2470,7 +2470,7 @@
       start: 4029,
       tick: 0.1,
       dec: 1,
-      noise: 2.6,
+      noise: 3.4,
       side: "buy",
       gold: true,
       replay: true,
@@ -2515,42 +2515,47 @@
       ],
     });
 
-    // 05 · Petróleo: como el indicador real (media lenta punteada, señales y nivel)
+    // 05 · Petróleo: como el indicador real (1 min, muchas velas, media lenta punteada debajo, triángulo verde y nivel)
     tvScene(get(4), {
-      seed: 8329,
-      start: 82.35,
+      seed: 8331,
+      start: 82.32,
       tick: 0.01,
       dec: 2,
-      noise: 0.08,
+      noise: 0.055,
       side: "buy",
       signals: true,
-      dottedMA: 55,
-      maOffset: 0.06,
+      dottedMA: 140,
+      maOffset: 0.3,
+      indCount: 7,
+      view: 120,
       symbol: "CL1! · 1 · NYMEX",
       script: "QuanTrade · Petróleo",
       spread: 0.12,
       axisStep: 0.1,
-      session: [18, 92],
-      revealFrom: 44,
-      barMs: 140,
+      tf: 1,
+      t0: 9 * 60 + 10,
+      dateLabel: "mar 22 Sep '26",
+      session: [40, 150],
+      revealFrom: 100,
+      barMs: 85,
       path: [
-        [10, -0.25],
-        [6, 0.55],
-        [10, -0.1],
-        [8, -0.2],
-        [10, 0.15],
-        [6, -0.08, "b:win"],
-        [10, 0.5],
-        [8, -0.12],
-        [10, 0.55],
-        [8, -0.45],
-        [10, -0.1],
-        [6, 0.04, "b:win"],
-        [8, 0.42],
-        [12, -0.05],
-        [6, -0.35],
-        [6, 0.22, "b:win"],
-        [10, 0.1],
+        [20, -0.08],
+        [12, 0.5],
+        [20, -0.1],
+        [16, -0.2],
+        [20, 0.15],
+        [12, -0.08, "b:win"],
+        [20, 0.45],
+        [16, -0.12],
+        [20, 0.55],
+        [16, -0.22],
+        [20, -0.08],
+        [12, 0.02, "b:win"],
+        [16, 0.42],
+        [24, 0.06],
+        [12, -0.12],
+        [12, 0.2, "b:win"],
+        [20, 0.08],
       ],
     });
 
