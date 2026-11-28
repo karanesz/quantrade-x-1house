@@ -1132,8 +1132,8 @@ void main(){
       [
         [e, "rgba(245,243,255,0.9)", "Entrada"],
         [e - 7, "rgba(239,68,68,0.9)", "Stop"],
-        [e + 7, "rgba(229, 83, 74,0.9)", "Objetivo 1"],
-        [e + 13, "rgba(229, 83, 74,0.9)", "Objetivo 2"],
+        [e + 7, "#FB7701", "Objetivo 1"],
+        [e + 13, "#FB7701", "Objetivo 2"],
       ].forEach(([v, col, t]) => {
         const y = Y(v);
         if (y < 6 || y > h - 6) return;
