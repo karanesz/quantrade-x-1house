@@ -1442,7 +1442,7 @@
         }
       });
       if (cfg.band) {
-        ctx.strokeStyle = "rgba(226,222,165,0.75)";
+        ctx.strokeStyle = cfg.bandColor || "rgba(226,222,165,0.75)";
         ctx.lineWidth = 13 / st.z;
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
@@ -2559,19 +2559,52 @@
       ],
     });
 
-    // 06 · Libra: en el terminal Davinci Flow (velas de 15 s, defensas, MCI y panel de lectura del flujo)
-    flowScene(get(5), {
-      seed: 61338,
-      start: 1.3384,
-      tick: 0.0001,
-      dec: 4,
-      noise: 0.00022,
+    // 06 · Libra: como el indicador real (GBPUSD 5 min, banda que sigue el precio y etiquetas BUY / SELL), con colores nuevos
+    tvScene(get(5), {
+      seed: 13384,
+      start: 1.3331,
+      tick: 0.00001,
+      dec: 5,
+      noise: 0.00042,
+      side: "buy",
+      tags: true,
+      band: true,
+      bandColor: "rgba(41,98,255,0.16)",
+      replay: true,
+      noFlag: true,
+      solidButtons: true,
+      qty: "1K",
+      indCount: 5,
+      view: 110,
+      symbol: "Libra esterlina/Dólar estadounidense · 5 · FXCM",
+      script: "QuanTrade · Libra",
+      spread: 0,
       axisStep: 0.0005,
-      view: 70,
-      barMs: 420,
-      clock0: 10 * 3600 + 27 * 60,
-      symbol: "6BZ6 · 15s · Libra esterlina",
-      market: "6BZ6 · Libra esterlina · CME · MBO",
+      tf: 5,
+      t0: 60,
+      dateLabel: "mié 28 Oct '26",
+      dates: ["mié 28 Oct '26", "jue 29 Oct '26", "vie 30 Oct '26"],
+      revealFrom: 96,
+      barMs: 85,
+      path: [
+        [16, 0.001],
+        [8, 0.0012, "s:win"],
+        [14, -0.002],
+        [10, -0.0006],
+        [20, 0.005],
+        [12, -0.0008],
+        [10, 0.002],
+        [8, -0.0016, "b:win"],
+        [16, 0.003],
+        [10, 0.0014],
+        [8, -0.004],
+        [6, -0.001, "b:win"],
+        [6, 0.0018, "s:win"],
+        [14, -0.0012],
+        [10, 0.0006],
+        [8, -0.001, "b:win"],
+        [8, 0.0006],
+      ],
     });
   }
 
