@@ -987,3 +987,6 @@
   width: max-content;
   max-width: calc(100vw - 32px);
 }
+.piece {
+  min-height: 0;
+}
