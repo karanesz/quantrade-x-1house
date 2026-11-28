@@ -1893,12 +1893,17 @@
   function flowScene(cv, cfg) {
     const BUY = "#2ec4a6";
     const SELL = "#f26b4f";
-    const AMBER = "#f0b429";
-    const BG = "#07090d";
-    const PANEL = "#0d1118";
-    const GRID = "#141a23";
-    const TXT = "#c9d1dd";
-    const MUTED = "#6f7a8c";
+    const L = !!cfg.light;
+    const AMBER = L ? "#d99100" : "#f0b429";
+    const BG = L ? "#ffffff" : "#07090d";
+    const PANEL = L ? "#f7f8fa" : "#0d1118";
+    const GRID = L ? "#eef0f4" : "#141a23";
+    const TXT = L ? "#131722" : "#c9d1dd";
+    const MUTED = L ? "#787b86" : "#6f7a8c";
+    const BOX = L ? "#eef1f6" : "#121824";
+    const LINE = L ? "#e0e3eb" : "#1c2330";
+    const RING = L ? "#dfe3ea" : "#232b3a";
+    const TRACK = L ? "#e6e9ef" : "#1a2130";
     const r = rng(cfg.seed);
     const fmt = fmtEU(cfg.dec);
     const round = (v) => Math.round(v / cfg.tick) * cfg.tick;
@@ -2005,7 +2010,8 @@
       // ── gráfico ──
       const panelW = Math.round(w * 0.36);
       const chartW = w - panelW;
-      const axisW = 44 * s;
+      ctx.font = f(8, 700, true);
+      const axisW = Math.max(44 * s, ctx.measureText(fmt(bars[bars.length - 1].c)).width + 12 * s);
       const top = 22 * s;
       const timeH = 14 * s;
       const mciH = 34 * s;
@@ -2047,16 +2053,25 @@
         const i = startI + k;
         const x = X(i);
         const up = b.c >= b.o;
-        const col = up ? BUY : SELL;
+        const col = L ? "#131722" : up ? BUY : SELL;
         ctx.strokeStyle = col;
         ctx.beginPath();
         ctx.moveTo(x, Y(b.h));
+        ctx.lineTo(x, Y(Math.max(b.o, b.c)));
+        ctx.moveTo(x, Y(Math.min(b.o, b.c)));
         ctx.lineTo(x, Y(b.l));
         ctx.stroke();
         const bw = Math.max(1.5, cw * 0.66);
         const y1 = Y(Math.max(b.o, b.c));
-        ctx.fillStyle = col;
-        ctx.fillRect(x - bw / 2, y1, bw, Math.max(1, Y(Math.min(b.o, b.c)) - y1));
+        const bh2 = Math.max(1, Y(Math.min(b.o, b.c)) - y1);
+        if (L && up) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(x - bw / 2, y1, bw, bh2);
+          ctx.strokeRect(x - bw / 2 + 0.5, y1 + 0.5, bw - 1, bh2 - 1);
+        } else {
+          ctx.fillStyle = col;
+          ctx.fillRect(x - bw / 2, y1, bw, bh2);
+        }
       });
       // defensas activas
       const defs = vis.filter((b) => b.def);
@@ -2078,7 +2093,7 @@
         ctx.font = f(6.5, 600, true);
         const tw = ctx.measureText(lbl).width + 8 * s;
         const lx = Math.min(x + 6 * s, plotW - tw - 2);
-        ctx.fillStyle = "rgba(7,9,13,0.92)";
+        ctx.fillStyle = L ? "rgba(255,255,255,0.95)" : "rgba(7,9,13,0.92)";
         roundRect(ctx, lx, y - 6 * s, tw, 12 * s, 2 * s);
         ctx.fill();
         ctx.strokeStyle = col;
@@ -2088,17 +2103,17 @@
       });
       // precio actual
       const ly = Y(cur.c);
-      ctx.strokeStyle = "rgba(201,209,221,0.35)";
+      ctx.strokeStyle = L ? "rgba(19,23,34,0.35)" : "rgba(201,209,221,0.35)";
       ctx.setLineDash([2, 3]);
       ctx.beginPath();
       ctx.moveTo(0, ly);
       ctx.lineTo(plotW, ly);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = cur.c >= cur.o ? BUY : SELL;
+      ctx.fillStyle = L ? "#131722" : cur.c >= cur.o ? BUY : SELL;
       roundRect(ctx, plotW + 1, ly - 7 * s, axisW - 2, 14 * s, 2 * s);
       ctx.fill();
-      ctx.fillStyle = BG;
+      ctx.fillStyle = L ? "#ffffff" : BG;
       ctx.font = f(8, 700, true);
       ctx.fillText(fmt(cur.c), plotW + 5 * s, ly + 3 * s);
       // cabecera del gráfico
@@ -2156,7 +2171,7 @@
       const px = chartW;
       ctx.fillStyle = PANEL;
       ctx.fillRect(px, 0, panelW, h);
-      ctx.strokeStyle = "#1c2330";
+      ctx.strokeStyle = LINE;
       ctx.beginPath();
       ctx.moveTo(px + 0.5, 0);
       ctx.lineTo(px + 0.5, h);
@@ -2180,7 +2195,7 @@
       // estado del mercado
       y += 7 * s;
       const sbH = 30 * s;
-      ctx.fillStyle = "#121824";
+      ctx.fillStyle = BOX;
       roundRect(ctx, x0, y, pw, sbH, 3 * s);
       ctx.fill();
       ctx.fillStyle = state === "UP" ? BUY : state === "DOWN" ? SELL : "#8a96aa";
@@ -2209,7 +2224,7 @@
       ctx.fillText(mtxt, x0, y);
       const bx = x0 + 34 * s;
       const bwid = pw - 34 * s;
-      ctx.fillStyle = "#1a2130";
+      ctx.fillStyle = TRACK;
       roundRect(ctx, bx, y - 13 * s, bwid, 4 * s, 2 * s);
       ctx.fill();
       const cx = bx + bwid / 2 + (mciShow / 100) * (bwid / 2);
@@ -2221,10 +2236,10 @@
       ctx.fillText(mv > 15 ? "Compradores controlan" : mv < -15 ? "Vendedores controlan" : "Sin control claro", bx, y);
       // radar de 8 ejes
       y += 8 * s;
-      const rad = Math.min(pw * 0.3, 31 * s);
+      const rad = Math.min(pw * 0.28, 31 * s * (w > 900 ? 1.35 : 1));
       const rcx = x0 + pw / 2;
       const rcy = y + rad + 6 * s;
-      ctx.strokeStyle = "#232b3a";
+      ctx.strokeStyle = RING;
       for (let ring = 1; ring <= 3; ring++) {
         ctx.beginPath();
         for (let k = 0; k <= 8; k++) {
@@ -2559,6 +2574,24 @@
       ],
     });
 
+    // Davinci Flow (sección Quant Flow): el terminal de la captura en modo claro
+    const dfc = $("#dfCanvas");
+    if (dfc)
+      flowScene(dfc, {
+        light: true,
+        seed: 30777,
+        start: 30777.5,
+        tick: 0.25,
+        dec: 2,
+        noise: 4.2,
+        axisStep: 5,
+        view: 80,
+        barMs: 380,
+        clock0: 10 * 3600 + 30 * 60,
+        symbol: "NQZ6 · 15s",
+        market: "NQZ6 · E-mini Nasdaq-100 · CME · MBO",
+      });
+
     // 06 · Libra: como el indicador real (GBPUSD 5 min, banda que sigue el precio y etiquetas BUY / SELL), con colores nuevos
     tvScene(get(5), {
       seed: 13384,
@@ -2569,7 +2602,6 @@
       side: "buy",
       tags: true,
       band: true,
-      bandColor: "rgba(41,98,255,0.16)",
       replay: true,
       noFlag: true,
       solidButtons: true,
