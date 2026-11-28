@@ -728,7 +728,7 @@ void main(){
     });
   }
 
-  /* ───────── JAYCE FLOW: mapa de calor del libro, velas, absorción, VWAP y delta ───────── */
+  /* ───────── Quant Flow: mapa de calor del libro, velas, absorción, VWAP y delta ───────── */
   const STATES = [
     { txt: "Venta absorbida · suelo defendido", k: 5, since: "10:12", lit: [0, 1, 2, 3, 5] },
     { txt: "Compra agresiva · el precio responde", k: 4, since: "10:41", lit: [0, 1, 4, 5] },

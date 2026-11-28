@@ -346,7 +346,7 @@
     });
   }
 
-  /* ───────── JAYCE FLOW ───────── */
+  /* ───────── Quant Flow ───────── */
   function flow() {
     // el delta cuenta
     $$("[data-delta]").forEach((el) => {
