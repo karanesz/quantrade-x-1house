@@ -1026,13 +1026,14 @@
       }
       if (slowMA.length) for (let i = s0; i <= st.idx; i++) lo = Math.min(lo, slowMA[i]);
       st.boxes.forEach((bx) => {
-        if (cfg.signals) return;
+        if (cfg.signals || cfg.gold) return;
         if (bx.t.i + 12 < cam.start) return;
         lo = Math.min(lo, bx.t.stop, bx.t.target);
         hi = Math.max(hi, bx.t.stop, bx.t.target);
       });
       const pad = (hi - lo) * 0.2 || 1;
-      cam.lo = cam.lo === null || st.phase === "idle" ? lo - pad : lerp(cam.lo, lo - pad, 0.08);
+      const padLo = cfg.gold ? pad * 2.6 : pad;
+      cam.lo = cam.lo === null || st.phase === "idle" ? lo - padLo : lerp(cam.lo, lo - padLo, 0.08);
       cam.hi = cam.hi === null || st.phase === "idle" ? hi + pad : lerp(cam.hi, hi + pad, 0.08);
       lo = cam.lo;
       hi = cam.hi;
@@ -1191,7 +1192,7 @@
         ctx.lineTo(x, h * 2);
         ctx.stroke();
         ctx.setLineDash([]);
-        const yb = Y(lo) - 12 / st.z;
+        const yb = st.fy + (plotH - 14 - sy) / st.z;
         ctx.fillStyle = "#ff9800";
         ctx.beginPath();
         ctx.arc(x, yb, 7 / st.z, 0, Math.PI * 2);
@@ -1245,6 +1246,50 @@
           ctx.lineTo(w * 3, Y(tr.entry));
           ctx.stroke();
           ctx.setLineDash([]);
+        });
+      // Davinci Gold: punto rojo/azul pegado a la vela y flecha roja/verde en la vela siguiente
+      if (cfg.gold)
+        st.boxes.forEach((bx) => {
+          const tr = bx.t;
+          const b = bars[tr.i];
+          const up = tr.dir > 0;
+          const g = ease(bx.grow);
+          ctx.fillStyle = up ? "#2196f3" : "#f23645";
+          ctx.beginPath();
+          ctx.arc(X(tr.i), up ? Y(b.l) + 9 / st.z : Y(b.h) - 9 / st.z, (2.3 * (0.5 + 0.5 * g)) / st.z, 0, Math.PI * 2);
+          ctx.fill();
+          if (st.idx < tr.i + 1) return;
+          const b2 = bars[tr.i + 1];
+          const xa = X(tr.i + 1);
+          const ya = up ? Y(Math.min(b.l, b2.l)) + 30 / st.z : Y(Math.max(b.h, b2.h)) - 34 / st.z;
+          const col = up ? "#00c853" : "#f23645";
+          const len = 11 / st.z;
+          const hw = 3.6 / st.z;
+          ctx.globalAlpha = Math.min(1, g * 1.4);
+          ctx.strokeStyle = col;
+          ctx.fillStyle = col;
+          ctx.lineWidth = 1.8 / st.z;
+          ctx.beginPath();
+          // up: la punta arriba; down: la punta abajo
+          const tip = up ? ya - len / 2 : ya + len / 2;
+          const tail = up ? ya + len / 2 : ya - len / 2;
+          ctx.moveTo(xa, tail);
+          ctx.lineTo(xa, tip + (up ? hw : -hw));
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(xa, tip);
+          ctx.lineTo(xa + hw, tip + (up ? hw * 1.3 : -hw * 1.3));
+          ctx.lineTo(xa - hw, tip + (up ? hw * 1.3 : -hw * 1.3));
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          if (bx.grow < 1) {
+            ctx.strokeStyle = up ? `rgba(0,200,83,${1 - bx.grow})` : `rgba(242,54,69,${1 - bx.grow})`;
+            ctx.lineWidth = 1.5 / st.z;
+            ctx.beginPath();
+            ctx.arc(xa, ya, (6 + 18 * bx.grow) / st.z, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.lineWidth = 1;
         });
       // cajas de posición
       const num = (v) => String(+v.toFixed(cfg.dec));
@@ -1347,7 +1392,7 @@
           ctx.textAlign = "left";
           ctx.fillText(txt, x0 + wBox + 7 / st.z, yE + 3 / st.z);
         });
-      if (!cfg.signals && !cfg.pills && !cfg.mag) st.boxes.forEach((bx) => {
+      if (!cfg.signals && !cfg.pills && !cfg.mag && !cfg.gold) st.boxes.forEach((bx) => {
         const t = bx.t;
         const x0 = X(t.i);
         const wBox = cw * (cfg.boxBars || 11) * ease(bx.grow);
@@ -1412,7 +1457,7 @@
         }
       }
       // etiquetas de las operaciones
-      if (!cfg.signals && !cfg.pills && !cfg.mag) st.boxes.forEach((bx) => {
+      if (!cfg.signals && !cfg.pills && !cfg.mag && !cfg.gold) st.boxes.forEach((bx) => {
         if (bx.grow < 1) return;
         const t = bx.t;
         const x0 = X(t.i) + 3;
@@ -1429,6 +1474,20 @@
           ctx.fillText(t.dir < 0 ? `Venta · ${tag2}` : `Compra · ${tag2}`, x0, t.dir < 0 ? Y(t.stop) - 4 / st.z : Y(t.stop) + 12 / st.z);
         }
       });
+      if (cfg.replay) {
+        ctx.strokeStyle = "#131722";
+        ctx.lineWidth = 1 / st.z;
+        ctx.setLineDash([1 / st.z, 2.5 / st.z]);
+        ctx.beginPath();
+        const yLive = Y(bars[N - 1].c);
+        const ysLive = sy + (yLive - st.fy) * st.z;
+        const xFrom = ysLive < 88 && w > 330 ? st.fx + (184 - sx) / st.z : -w;
+        ctx.moveTo(xFrom, yLive);
+        ctx.lineTo(w * 3, yLive);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.lineWidth = 1;
+      }
       // retícula sobre la vela leída
       if (st.phase === "play") {
         ctx.strokeStyle = "#9598a1";
@@ -1460,12 +1519,16 @@
       let mi = 0;
       while (stepP * pxPer < 26 && mi < 20) stepP *= mults[mi++ % 3];
       const span = hi - lo;
+      const avoid = [Ys(bars[st.idx].c)];
+      if (cfg.replay) avoid.push(Ys(bars[N - 1].c));
+      else if (cfg.signals && st.boxes.length) avoid.push(Ys(st.boxes[st.boxes.length - 1].t.entry));
       for (let v = Math.ceil((lo - span) / stepP) * stepP; v < hi + span; v += stepP) {
         const yv = Ys(v);
+        if (avoid.some((a2) => Math.abs(a2 - yv) < 15)) continue;
         if (yv > 10 && yv < plotH - 6) ctx.fillText(fmt(v), plotW + 7, yv + 4);
       }
-      if (cfg.signals && st.boxes.length) {
-        const lv = st.boxes[st.boxes.length - 1].t.entry;
+      if ((cfg.signals && st.boxes.length) || cfg.replay) {
+        const lv = cfg.replay ? bars[N - 1].c : st.boxes[st.boxes.length - 1].t.entry;
         const yl = Ys(lv);
         if (yl > 8 && yl < plotH - 8) {
           ctx.fillStyle = "#131722";
@@ -1478,14 +1541,15 @@
       }
       const lastBar = bars[st.idx];
       const ly = Math.max(8, Math.min(plotH - 8, Ys(lastBar.c)));
-      ctx.fillStyle = cfg.signals ? "#ffffff" : "#131722";
+      const whiteLbl = cfg.signals || cfg.replay;
+      ctx.fillStyle = whiteLbl ? "#ffffff" : "#131722";
       roundRect(ctx, plotW + 2, ly - 8, axisW - 4, 16, 2);
       ctx.fill();
-      if (cfg.signals) {
+      if (whiteLbl) {
         ctx.strokeStyle = "#131722";
         ctx.stroke();
       }
-      ctx.fillStyle = cfg.signals ? "#131722" : "#ffffff";
+      ctx.fillStyle = whiteLbl ? "#131722" : "#ffffff";
       ctx.fillText(fmt(lastBar.c), plotW + 7, ly + 4);
 
       // interfaz fija de TradingView
@@ -1504,7 +1568,7 @@
           return [Math.floor(mm / 60) % 24, mm % 60];
         };
         ctx.textAlign = "center";
-        const tStep = [15, 30, 60, 120].find((m) => (m / cfg.tf) * cw * st.z >= 48) || 120;
+        const tStep = [15, 30, 60, 120, 180, 240].find((m) => (m / cfg.tf) * cw * st.z >= 48) || 240;
         for (let i = Math.max(0, Math.floor(cam.start) - 2); i <= Math.min(N - 1, Math.floor(cam.start) + VIEW + 4); i++) {
           const [hh2, mm2] = hhmm(i);
           if ((hh2 * 60 + mm2) % tStep) continue;
@@ -1512,12 +1576,14 @@
           if (xs < 12 || xs > plotW - 12) continue;
           ctx.font = `${mm2 === 0 ? 700 : 500} 10px -apple-system, "Segoe UI", Roboto, sans-serif`;
           ctx.fillStyle = mm2 === 0 ? "#131722" : "#787b86";
-          ctx.fillText(`${String(hh2).padStart(2, "0")}:${String(mm2).padStart(2, "0")}`, xs, plotH + 13);
+          const dayN = cfg.dates && hh2 === 0 && mm2 === 0 ? (cfg.dates[Math.floor((cfg.t0 + i * cfg.tf) / 1440)] || "").split(" ")[1] : null;
+          ctx.fillText(dayN || `${String(hh2).padStart(2, "0")}:${String(mm2).padStart(2, "0")}`, xs, plotH + 13);
         }
         if (st.phase === "play") {
           const [hh3, mm3] = hhmm(st.idx);
           const xs = sx + (X(st.idx) + cw / 2 - st.fx) * st.z;
-          const lbl = `${cfg.dateLabel} ${String(hh3).padStart(2, "0")}:${String(mm3).padStart(2, "0")}`;
+          const dLbl = cfg.dates ? cfg.dates[Math.floor((cfg.t0 + st.idx * cfg.tf) / 1440)] || cfg.dateLabel : cfg.dateLabel;
+          const lbl = `${dLbl} ${String(hh3).padStart(2, "0")}:${String(mm3).padStart(2, "0")}`;
           ctx.font = `600 10px -apple-system, "Segoe UI", Roboto, sans-serif`;
           const lw2 = ctx.measureText(lbl).width + 12;
           ctx.fillStyle = "#131722";
@@ -1534,16 +1600,45 @@
       ctx.fillStyle = "#131722";
       ctx.fillText(cfg.symbol, 10, 18);
       const sw = ctx.measureText(cfg.symbol).width;
-      ctx.fillStyle = "#f0f3fa";
-      roundRect(ctx, 16 + sw, 7, 50, 15, 7);
-      ctx.fill();
-      ctx.fillStyle = "#131722";
-      ctx.beginPath();
-      ctx.arc(24 + sw, 14.5, 2.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.font = `500 9.5px -apple-system, "Segoe UI", Roboto, sans-serif`;
-      ctx.fillText("Closed", 30 + sw, 18);
-      const px = bars[st.idx].c;
+      if (cfg.replay) {
+        // bandera azul
+        const fx0 = 18 + sw;
+        ctx.fillStyle = "#2962ff";
+        ctx.fillRect(fx0, 6, 1.6, 13);
+        ctx.beginPath();
+        ctx.moveTo(fx0 + 1.6, 6.5);
+        ctx.lineTo(fx0 + 11, 6.5);
+        ctx.lineTo(fx0 + 8.2, 10);
+        ctx.lineTo(fx0 + 11, 13.5);
+        ctx.lineTo(fx0 + 1.6, 13.5);
+        ctx.closePath();
+        ctx.fill();
+        // botón de repetición
+        const rx = fx0 + 24;
+        ctx.beginPath();
+        ctx.arc(rx, 13, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#ffffff";
+        [-0.6, 3.2].forEach((dx) => {
+          ctx.beginPath();
+          ctx.moveTo(rx - 3.6 + dx, 13);
+          ctx.lineTo(rx + dx, 10.4);
+          ctx.lineTo(rx + dx, 15.6);
+          ctx.closePath();
+          ctx.fill();
+        });
+      } else {
+        ctx.fillStyle = "#f0f3fa";
+        roundRect(ctx, 16 + sw, 7, 50, 15, 7);
+        ctx.fill();
+        ctx.fillStyle = "#131722";
+        ctx.beginPath();
+        ctx.arc(24 + sw, 14.5, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = `500 9.5px -apple-system, "Segoe UI", Roboto, sans-serif`;
+        ctx.fillText("Closed", 30 + sw, 18);
+      }
+      const px = cfg.replay ? bars[N - 1].c : bars[st.idx].c;
       const box = (x, y, val, lbl, col) => {
         ctx.strokeStyle = col;
         ctx.fillStyle = cfg.solidButtons ? col : "#ffffff";
@@ -1566,22 +1661,35 @@
           ctx.textAlign = "center";
           ctx.fillText(fmt(cfg.spread), 90, 36);
           ctx.font = `500 11px -apple-system, "Segoe UI", Roboto, sans-serif`;
-          ctx.fillText("5", 90, 50);
+          ctx.fillText(String(cfg.qty || 5), 90, 50);
           ctx.textAlign = "left";
         } else if (cfg.dec <= 2) ctx.fillText(fmt(cfg.spread), 81, 44);
         box(104, 26, fmt(px + cfg.spread / 2), "COMPRAR", "#2962ff");
       }
+      // indicadores plegados, como en la captura
+      const indX = cfg.indCount && w > 330 ? 40 : 0;
+      if (indX) {
+        ctx.strokeStyle = "#e0e3eb";
+        ctx.fillStyle = "#ffffff";
+        roundRect(ctx, 8, 62, 26, 16, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = "#131722";
+        ctx.font = `500 10px -apple-system, "Segoe UI", Roboto, sans-serif`;
+        ctx.textAlign = "left";
+        ctx.fillText(`⌄ ${cfg.indCount}`, 12, 74);
+      }
       // línea del indicador cargado
       if (st.phase !== "idle" && st.load > 0.6) {
         ctx.globalAlpha = Math.min(1, (st.load - 0.6) / 0.3);
-        const ly = w > 330 ? 72 : 36;
+        const ly = w > 330 ? (indX ? 74 : 72) : 36;
         ctx.fillStyle = "#2962ff";
         ctx.beginPath();
-        ctx.arc(14, ly - 4, 3, 0, Math.PI * 2);
+        ctx.arc(14 + indX, ly - 4, 3, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "#131722";
         ctx.font = `600 11px -apple-system, "Segoe UI", Roboto, sans-serif`;
-        ctx.fillText(cfg.script, 22, ly);
+        ctx.fillText(cfg.script, 22 + indX, ly);
         ctx.globalAlpha = 1;
       }
       // tabla del indicador (solo conteos de esta demostración, sin cifras de rendimiento)
@@ -1646,9 +1754,10 @@
       if (st.toast && st.toast.age < 2800) {
         const a = Math.min(1, st.toast.age / 200) * Math.min(1, (2800 - st.toast.age) / 300);
         ctx.globalAlpha = Math.max(0, a);
-        const tw2 = Math.min(250, plotW - 20);
+        const below = plotW - 190 < 170;
+        const tw2 = below ? Math.min(250, plotW - 20) : Math.min(250, plotW - 190);
         const tx = plotW - tw2 - 10;
-        const ty = 10 + (1 - Math.min(1, st.toast.age / 200)) * -8;
+        const ty = (below ? 86 : 10) + (1 - Math.min(1, st.toast.age / 200)) * -8;
         ctx.shadowColor = "rgba(19,23,34,0.18)";
         ctx.shadowBlur = 14;
         ctx.fillStyle = "#ffffff";
@@ -1820,38 +1929,54 @@
       ],
     });
 
-    // 04 · Oro: noticias del mundo como eventos de TradingView
+    // 04 · Oro · Davinci Gold: como el indicador real (MGC1! 15 min, punto en la señal y flecha en la vela siguiente)
     tvScene(get(3), {
-      seed: 4262,
-      start: 4231,
+      seed: 40137,
+      start: 4029,
       tick: 0.1,
-      dec: 2,
-      noise: 0.9,
+      dec: 1,
+      noise: 2.6,
       side: "buy",
-      symbol: "XAUUSD · 1",
-      script: "QuanTrade · Oro",
-      spread: 0.3,
-      axisStep: 5,
-      session: [12, 70],
-      revealFrom: 30,
-      boxBars: 11,
-      barMs: 140,
+      gold: true,
+      replay: true,
+      solidButtons: true,
+      qty: 1,
+      indCount: 6,
+      view: 64,
+      symbol: "MGC1! · 15 · COMEX",
+      script: "QuanTrade · Davinci Gold",
+      spread: 0,
+      axisStep: 4,
+      tf: 15,
+      t0: 9 * 60,
+      dateLabel: "mar 17 Nov '26",
+      dates: ["mar 17 Nov '26", "mié 18 Nov '26", "jue 19 Nov '26"],
+      revealFrom: 34,
+      barMs: 120,
       path: [
-        [12, 4],
-        [10, -6],
-        [8, 3],
-        [6, -2],
-        [5, 9, "b:win", "news:Fed · Mantiene las tasas sin cambios"],
-        [9, 7],
+        [8, 5],
+        [6, -10, "b:win"],
+        [8, 13],
+        [5, 7, "s:win"],
         [6, -4],
-        [5, -9, "s:win", "news:EE. UU. · Empleo por encima de lo esperado"],
-        [9, -8],
-        [7, 3],
-        [5, 10, "b:loss", "news:Medio Oriente · Sube la tensión"],
-        [6, -9],
-        [6, 2],
-        [5, 11, "b:win", "news:Bancos centrales · Compras récord de oro"],
-        [10, 9],
+        [8, 9],
+        [4, -26, "", "news:EE. UU. · Datos de empleo"],
+        [3, -9, "b:win"],
+        [6, 13],
+        [8, -9],
+        [5, -4, "b:win"],
+        [8, 5],
+        [6, -12, "b:win"],
+        [8, 22],
+        [3, 6, "s:win"],
+        [8, -10],
+        [8, 7],
+        [4, 6, "s:win"],
+        [10, 4, "", "news:Fed · Discurso del presidente"],
+        [4, 7, "s:win"],
+        [6, -24, "b:win"],
+        [6, 28],
+        [8, -5],
       ],
     });
 
