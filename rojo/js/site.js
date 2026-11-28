@@ -300,7 +300,7 @@ void main(){
     const NS = "http://www.w3.org/2000/svg";
     let paths = [];
     const pkts = [];
-    const build = () => {
+    let build = () => {
       svg.innerHTML = "";
       paths = [];
       pkts.length = 0;
@@ -348,6 +348,11 @@ void main(){
           pkts.push({ c, i, off: k / w.pk, speed: 0.22 + (i % 2) * 0.05 });
         }
       });
+    };
+    const build0 = build;
+    build = () => {
+      build0();
+      document.dispatchEvent(new CustomEvent("qt:wires"));
     };
     build();
     addEventListener("resize", () => requestAnimationFrame(build));

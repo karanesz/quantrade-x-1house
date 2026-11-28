@@ -221,7 +221,11 @@
     // Los scripts se entregan una sola vez: un pulso por la línea punteada y quedan entregados
     const diag = $("#diagram");
     const deliver = () => {
-      const path = $$("#wires path")[2];
+      if (!diag.classList.contains("online")) {
+        setTimeout(deliver, 1500);
+        return;
+      }
+      const path = $$("#wires path.wire")[2];
       const shot = (pth, cb) => {
         if (!pth) return cb && cb();
         const NS = "http://www.w3.org/2000/svg";
@@ -1117,6 +1121,176 @@
     }
   }
 
+  /* ───────── Conexión viva: circuito de fondo, arranque, haces de datos y barrido de seguridad ───────── */
+  function connectionFx() {
+    const diag = $("#diagram");
+    if (!diag) return;
+    const bg = $("#diagBg");
+    const msg = $("#diagMsg");
+    const bar = $("#diagBar");
+    const safe = $("#diagSafe");
+    const sweep = $("#secSweep");
+    const nodes = ["#nData", "#nQt", "#nHouse"].map((q) => $(q));
+    const scanTargets = ["#nData", "#nQt", "#s1", "#s2", "#s3"].map((q) => $(q));
+    nodes.forEach((n) => {
+      const g = document.createElement("span");
+      g.className = "nGlow";
+      g.setAttribute("aria-hidden", "true");
+      n.prepend(g);
+    });
+
+    // haces: una copia de cada línea con un destello que viaja
+    const NS = "http://www.w3.org/2000/svg";
+    const beams = () => {
+      const svg = $("#wires");
+      $$("path.beam", svg).forEach((b) => b.remove());
+      $$("path.wire", svg).forEach((p, i) => {
+        p.dataset.i = i;
+        const b = document.createElementNS(NS, "path");
+        b.setAttribute("d", p.getAttribute("d"));
+        b.setAttribute("pathLength", "1");
+        b.setAttribute("class", `beam ${p.classList.contains("wire--house") ? "beam--house" : ""} ${p.classList.contains("wire--dash") ? "beam--dash" : ""}`);
+        b.dataset.i = i;
+        b.style.animationDelay = `${i * 0.25}s`;
+        p.after(b);
+      });
+      syncWires();
+    };
+    let stage = 0;
+    const syncWires = () => {
+      $$("#wires path").forEach((p) => {
+        const i = Number(p.dataset.i);
+        p.classList.toggle("on", (i === 0 && stage >= 2) || (i > 0 && stage >= 4));
+      });
+    };
+    document.addEventListener("qt:wires", beams);
+    beams();
+
+    // arranque por etapas
+    const STEPS = [
+      { at: 0, txt: "Iniciando motor gráfico", pct: 12 },
+      { at: 500, txt: "Iniciando motor gráfico", pct: 30, lit: 0 },
+      { at: 1100, txt: "Conectando la data", pct: 52, wire: true },
+      { at: 1700, txt: "Sincronizando gráfico", pct: 76, lit: 1 },
+      { at: 2300, txt: "Transmitiendo a 1house", pct: 92, lit: 2, wires: true },
+      { at: 2900, txt: "En línea", pct: 100, online: true },
+    ];
+    let timers = [];
+    const boot = () => {
+      timers.forEach(clearTimeout);
+      timers = [];
+      stage = 0;
+      diag.classList.remove("online");
+      const s2 = $("#s2");
+      if (s2) {
+        s2.classList.remove("done");
+        $("#s2t").textContent = "BTC, NQ, ES, oro, petróleo y libra";
+      }
+      nodes.forEach((n) => n.classList.remove("lit"));
+      syncWires();
+      STEPS.forEach((st, k) => {
+        timers.push(
+          setTimeout(() => {
+            msg.textContent = st.txt;
+            bar.style.width = `${st.pct}%`;
+            if (st.lit !== undefined) nodes[st.lit].classList.add("lit");
+            if (st.wire) stage = 2;
+            if (st.wires) stage = 4;
+            if (st.online) diag.classList.add("online");
+            syncWires();
+          }, reduced ? 0 : st.at),
+        );
+      });
+    };
+    whenVisible(diag, boot, () => {
+      timers.forEach(clearTimeout);
+    }, "-25% 0px");
+
+    // circuito de fondo con pulsos de luz
+    if (bg) {
+      const r = rng(77);
+      let traces = [];
+      let lastW = 0;
+      const makeTraces = (w, h) => {
+        traces = [];
+        const step = 28;
+        for (let k = 0; k < 26; k++) {
+          let x = Math.round((r() * w) / step) * step;
+          let y = Math.round((r() * h) / step) * step;
+          const pts = [[x, y]];
+          for (let s2 = 0; s2 < 4; s2++) {
+            if (s2 % 2 === 0) x = Math.max(0, Math.min(w, x + (r() > 0.5 ? 1 : -1) * step * (2 + Math.floor(r() * 6))));
+            else y = Math.max(0, Math.min(h, y + (r() > 0.5 ? 1 : -1) * step * (1 + Math.floor(r() * 3))));
+            pts.push([x, y]);
+          }
+          let len = 0;
+          for (let q = 1; q < pts.length; q++) len += Math.abs(pts[q][0] - pts[q - 1][0]) + Math.abs(pts[q][1] - pts[q - 1][1]);
+          traces.push({ pts, len, speed: 60 + r() * 90, off: r() * 1000, green: r() > 0.7 });
+        }
+      };
+      const at = (tr, d) => {
+        for (let q = 1; q < tr.pts.length; q++) {
+          const [x0, y0] = tr.pts[q - 1];
+          const [x1, y1] = tr.pts[q];
+          const sl = Math.abs(x1 - x0) + Math.abs(y1 - y0);
+          if (d <= sl) return [x0 + ((x1 - x0) * d) / (sl || 1), y0 + ((y1 - y0) * d) / (sl || 1)];
+          d -= sl;
+        }
+        return tr.pts[tr.pts.length - 1];
+      };
+      loop(bg, (now) => {
+        const { ctx, w, h } = fit(bg);
+        if (Math.abs(w - lastW) > 2) {
+          lastW = w;
+          makeTraces(w, h);
+        }
+        ctx.clearRect(0, 0, w, h);
+        const on = diag.classList.contains("online") ? 1 : 0.45;
+        // puntos de la placa
+        ctx.fillStyle = "rgba(229, 83, 74,0.07)";
+        for (let x = 14; x < w; x += 28) for (let y = 14; y < h; y += 28) ctx.fillRect(x, y, 1.5, 1.5);
+        traces.forEach((tr) => {
+          ctx.strokeStyle = tr.green ? "rgba(47,208,106,0.08)" : "rgba(229, 83, 74,0.08)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          tr.pts.forEach(([x, y], q) => (q ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+          ctx.stroke();
+          const d = ((now / 1000) * tr.speed + tr.off) % (tr.len + 120);
+          if (d > tr.len) return;
+          for (let s2 = 0; s2 < 10; s2++) {
+            const [x, y] = at(tr, Math.max(0, d - s2 * 4));
+            ctx.fillStyle = tr.green ? `rgba(47,208,106,${(0.5 - s2 * 0.05) * on})` : `rgba(229, 83, 74,${(0.55 - s2 * 0.055) * on})`;
+            ctx.fillRect(x - 1.2, y - 1.2, 2.4, 2.4);
+          }
+        });
+      });
+    }
+
+    // barrido de seguridad: marca cada parte como verificada cuando lo cruza
+    if (sweep) {
+      const seen = new Map();
+      loop(sweep, () => {
+        if (!diag.classList.contains("online")) return;
+        const sx = sweep.getBoundingClientRect().left;
+        let any = false;
+        scanTargets.forEach((el) => {
+          if (!el) return;
+          const rc = el.getBoundingClientRect();
+          if (rc.width && sx >= rc.left && sx <= rc.right) {
+            any = true;
+            if (!seen.get(el)) {
+              seen.set(el, true);
+              el.classList.remove("scanned");
+              void el.offsetWidth;
+              el.classList.add("scanned");
+            }
+          } else seen.set(el, false);
+        });
+        safe.textContent = any ? "Verificando conexión" : "Conexión segura";
+      });
+    }
+  }
+
   /* Presentar con el teclado: flechas, Av Pág / Re Pág y espacio saltan de sección en sección */
   function slides() {
     const secs = $$("main > section");
@@ -1140,6 +1314,7 @@
 
   splitHeads();
   slides();
+  connectionFx();
   scripts();
   const player = $("#liveCanvas");
   if (player) runTerminal(player, market({ seed: 1015, price: 21640, vol: 0.0007, tick: 0.25, n: 64 }), { accent: C.blue2, fmt: fmtP(2), levels: true, labels: true }, 170);
