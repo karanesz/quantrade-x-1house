@@ -864,6 +864,7 @@
           });
       });
       // 2) operaciones 1:1 que se cumplen dentro de las velas siguientes
+      const avgRange = bars.reduce((s2, b) => s2 + (b.h - b.l), 0) / bars.length;
       trades = tradeAt.map(({ i, win, dir }) => {
         const entry = bars[i].c;
         const ahead = bars.slice(i + 1, i + 16);
@@ -875,20 +876,24 @@
           const worst = dir < 0 ? Math.max(...ahead.map((b) => b.h)) - entry : entry - Math.min(...ahead.map((b) => b.l));
           R = worst * 0.82;
         }
-        R = Math.max(cfg.tick * 8, round(R));
+        if (cfg.rMax) R = Math.min(R, cfg.rMax * avgRange);
+        R = cfg.fixedR || Math.max(cfg.tick * 8, round(R));
         const stop = entry - dir * R;
         const target = entry + dir * R * (cfg.pills || cfg.mag ? 2 : cfg.scaling ? 3 : 1);
-        let end = i + 15;
-        for (let j = i + 1; j < Math.min(bars.length, i + 16); j++) {
+        const look = cfg.fixedR ? 40 : 15;
+        let end = i + look;
+        let res = win;
+        for (let j = i + 1; j < Math.min(bars.length, i + look + 1); j++) {
           const b = bars[j];
           const hitT = dir < 0 ? b.l <= target : b.h >= target;
           const hitS = dir < 0 ? b.h >= stop : b.l <= stop;
           if (hitT || hitS) {
             end = j;
+            if (cfg.fixedR) res = hitT && !hitS;
             break;
           }
         }
-        return { i, entry, stop, target, end, win, dir, R };
+        return { i, entry, stop, target, end, win: res, dir, R };
       });
       band = cfg.zoneBand || cfg.tick * 20;
       slowMA = [];
@@ -1026,19 +1031,19 @@
       }
       if (slowMA.length) for (let i = s0; i <= st.idx; i++) lo = Math.min(lo, slowMA[i]);
       st.boxes.forEach((bx) => {
-        if (cfg.signals || cfg.gold) return;
+        if (cfg.signals || cfg.gold || cfg.tags) return;
         if (bx.t.i + 12 < cam.start) return;
         lo = Math.min(lo, bx.t.stop, bx.t.target);
         hi = Math.max(hi, bx.t.stop, bx.t.target);
       });
-      const pad = (hi - lo) * 0.2 || 1;
-      const padLo = cfg.gold ? pad * 2.6 : pad;
+      const pad = (hi - lo) * 0.12 || 1;
+      const padLo = cfg.gold ? pad * 4.3 : cfg.tags ? pad * 2.2 : pad;
       cam.lo = cam.lo === null || st.phase === "idle" ? lo - padLo : lerp(cam.lo, lo - padLo, 0.08);
       cam.hi = cam.hi === null || st.phase === "idle" ? hi + pad : lerp(cam.hi, hi + pad, 0.08);
       lo = cam.lo;
       hi = cam.hi;
       const X = (i) => (i - cam.start) * cw + cw / 2;
-      const topPad = w > 330 ? (cfg.stats && w > 400 ? (cfg.statsBig ? 112 : 92) : 92) : 48;
+      const topPad = w > 330 ? 84 : 48;
       const Y = (v) => topPad + (1 - (v - lo) / (hi - lo)) * (plotH - topPad - 8);
 
       // cámara: zoom suave que sigue la vela que se está leyendo
@@ -1053,7 +1058,13 @@
       const sx = lerp(st.fx, plotW * 0.62, k);
       const sy = lerp(st.fy, (plotH + topPad) * 0.5, k);
 
-      ctx.fillStyle = "#ffffff";
+      let bgFill = "#ffffff";
+      if (cfg.grayBg) {
+        bgFill = ctx.createLinearGradient(0, 0, 0, h);
+        bgFill.addColorStop(0, "#f3f3f3");
+        bgFill.addColorStop(1, "#d4d4d4");
+      }
+      ctx.fillStyle = bgFill;
       ctx.fillRect(0, 0, w, h);
       ctx.save();
       ctx.beginPath();
@@ -1341,7 +1352,7 @@
           ctx.lineTo(X(t.i) + sz, ty + (t.dir < 0 ? -sz : sz));
           ctx.lineTo(X(t.i) - sz, ty + (t.dir < 0 ? -sz : sz));
           ctx.fill();
-          if (bx.grow < 0.7) return;
+          if (bx.grow < 0.7 || bx !== st.boxes[st.boxes.length - 1]) return;
           const px2 = x0 + wBox * 0.5;
           const pip = (v) => Math.abs(round(v) - t.entry);
           pill(px2, Y(t.stop), `✕ SL ${num(t.stop)} (-${num(pip(t.stop))} pips)`, "rgba(120,123,134,0.92)");
@@ -1392,7 +1403,7 @@
           ctx.textAlign = "left";
           ctx.fillText(txt, x0 + wBox + 7 / st.z, yE + 3 / st.z);
         });
-      if (!cfg.signals && !cfg.pills && !cfg.mag && !cfg.gold) st.boxes.forEach((bx) => {
+      if (!cfg.signals && !cfg.pills && !cfg.mag && !cfg.gold && !cfg.tags) st.boxes.forEach((bx) => {
         const t = bx.t;
         const x0 = X(t.i);
         const wBox = cw * (cfg.boxBars || 11) * ease(bx.grow);
@@ -1430,6 +1441,21 @@
           ctx.fillRect(x0, Math.min(yE, yy), wBox, Math.abs(yy - yE));
         }
       });
+      if (cfg.band) {
+        ctx.strokeStyle = "rgba(226,222,165,0.75)";
+        ctx.lineWidth = 13 / st.z;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        for (let i = s0; i <= st.idx; i++) {
+          const m = (bars[i].h + bars[i].l) / 2;
+          i === s0 ? ctx.moveTo(X(i), Y(m)) : ctx.lineTo(X(i), Y(m));
+        }
+        ctx.stroke();
+        ctx.lineJoin = "miter";
+        ctx.lineCap = "butt";
+        ctx.lineWidth = 1;
+      }
       // velas (huecas al alza, negras a la baja)
       const lw = 1 / st.z;
       for (let i = s0; i <= st.idx; i++) {
@@ -1457,7 +1483,7 @@
         }
       }
       // etiquetas de las operaciones
-      if (!cfg.signals && !cfg.pills && !cfg.mag && !cfg.gold) st.boxes.forEach((bx) => {
+      if (!cfg.signals && !cfg.pills && !cfg.mag && !cfg.gold && !cfg.tags && !cfg.fixedR) st.boxes.forEach((bx) => {
         if (bx.grow < 1) return;
         const t = bx.t;
         const x0 = X(t.i) + 3;
@@ -1488,6 +1514,54 @@
         ctx.setLineDash([]);
         ctx.lineWidth = 1;
       }
+      if (cfg.tags)
+        st.boxes.forEach((bx) => {
+          const tr = bx.t;
+          const b = bars[tr.i];
+          const up = tr.dir > 0;
+          const g = ease(bx.grow);
+          const x = X(tr.i);
+          const tw = (up ? 24 : 26) / st.z;
+          const th = 14 / st.z;
+          const nh = 4 / st.z;
+          const y0 = up ? Y(b.l) + 3 / st.z : Y(b.h) - 3 / st.z;
+          ctx.globalAlpha = Math.min(1, g * 1.5);
+          ctx.fillStyle = up ? "#0f8a1f" : "#ff0000";
+          ctx.beginPath();
+          if (up) {
+            ctx.moveTo(x, y0);
+            ctx.lineTo(x + nh, y0 + nh);
+            ctx.lineTo(x + tw / 2, y0 + nh);
+            ctx.lineTo(x + tw / 2, y0 + nh + th);
+            ctx.lineTo(x - tw / 2, y0 + nh + th);
+            ctx.lineTo(x - tw / 2, y0 + nh);
+            ctx.lineTo(x - nh, y0 + nh);
+          } else {
+            ctx.moveTo(x, y0);
+            ctx.lineTo(x + nh, y0 - nh);
+            ctx.lineTo(x + tw / 2, y0 - nh);
+            ctx.lineTo(x + tw / 2, y0 - nh - th);
+            ctx.lineTo(x - tw / 2, y0 - nh - th);
+            ctx.lineTo(x - tw / 2, y0 - nh);
+            ctx.lineTo(x - nh, y0 - nh);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = "#ffffff";
+          ctx.font = `700 ${7.5 / st.z + 0.3}px -apple-system, "Segoe UI", Roboto, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.fillText(up ? "BUY" : "SELL", x, up ? y0 + nh + th * 0.72 : y0 - nh - th * 0.28);
+          ctx.textAlign = "left";
+          ctx.globalAlpha = 1;
+          if (bx.grow < 1) {
+            ctx.strokeStyle = up ? `rgba(15,138,31,${1 - bx.grow})` : `rgba(255,0,0,${1 - bx.grow})`;
+            ctx.lineWidth = 1.5 / st.z;
+            ctx.beginPath();
+            ctx.arc(x, up ? y0 + nh + th / 2 : y0 - nh - th / 2, (8 + 18 * bx.grow) / st.z, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.lineWidth = 1;
+          }
+        });
       // retícula sobre la vela leída
       if (st.phase === "play") {
         ctx.strokeStyle = "#9598a1";
@@ -1503,7 +1577,7 @@
 
       // eje de precios fijo al borde, con la escala que ve la cámara
       const Ys = (v) => sy + (Y(v) - st.fy) * st.z;
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = bgFill;
       ctx.fillRect(plotW, 0, axisW, plotH);
       ctx.strokeStyle = "#e0e3eb";
       ctx.beginPath();
@@ -1553,7 +1627,7 @@
       ctx.fillText(fmt(lastBar.c), plotW + 7, ly + 4);
 
       // interfaz fija de TradingView
-      ctx.fillStyle = "#ffffff";
+      ctx.fillStyle = cfg.grayBg ? "#d4d4d4" : "#ffffff";
       ctx.fillRect(0, plotH, w, timeH);
       ctx.strokeStyle = "#e0e3eb";
       ctx.beginPath();
@@ -1602,17 +1676,19 @@
       const sw = ctx.measureText(cfg.symbol).width;
       if (cfg.replay) {
         // bandera azul
-        const fx0 = 18 + sw;
+        const fx0 = cfg.noFlag ? sw - 1 : 18 + sw;
         ctx.fillStyle = "#2962ff";
-        ctx.fillRect(fx0, 6, 1.6, 13);
-        ctx.beginPath();
-        ctx.moveTo(fx0 + 1.6, 6.5);
-        ctx.lineTo(fx0 + 11, 6.5);
-        ctx.lineTo(fx0 + 8.2, 10);
-        ctx.lineTo(fx0 + 11, 13.5);
-        ctx.lineTo(fx0 + 1.6, 13.5);
-        ctx.closePath();
-        ctx.fill();
+        if (!cfg.noFlag) {
+          ctx.fillRect(fx0, 6, 1.6, 13);
+          ctx.beginPath();
+          ctx.moveTo(fx0 + 1.6, 6.5);
+          ctx.lineTo(fx0 + 11, 6.5);
+          ctx.lineTo(fx0 + 8.2, 10);
+          ctx.lineTo(fx0 + 11, 13.5);
+          ctx.lineTo(fx0 + 1.6, 13.5);
+          ctx.closePath();
+          ctx.fill();
+        }
         // botón de repetición
         const rx = fx0 + 24;
         ctx.beginPath();
@@ -1659,6 +1735,7 @@
         ctx.font = `500 9px -apple-system, "Segoe UI", Roboto, sans-serif`;
         if (cfg.solidButtons) {
           ctx.textAlign = "center";
+          if (cfg.dec >= 4) ctx.font = `500 7.5px -apple-system, "Segoe UI", Roboto, sans-serif`;
           ctx.fillText(fmt(cfg.spread), 90, 36);
           ctx.font = `500 11px -apple-system, "Segoe UI", Roboto, sans-serif`;
           ctx.fillText(String(cfg.qty || 5), 90, 50);
@@ -1831,6 +1908,7 @@
     tvScene(get(0), {
       side: "buy",
       mag: true,
+      rMax: 1.3,
       view: 40,
       stats: true,
       solidButtons: true,
@@ -1850,9 +1928,9 @@
       barMs: 160,
       path: magPath,
       variants: [
-        { seed: 30606, symbol: "MNQZ2026 · 5 · CME", start: 30480, tick: 0.25, dec: 2, noise: 7, spread: 0, axisStep: 10, pathScale: 1 },
-        { seed: 9701, symbol: "MBTZ2026 · 5 · CME", start: 97200, tick: 5, dec: 0, noise: 26, spread: 0, axisStep: 50, pathScale: 3.2 },
-        { seed: 7160, symbol: "MESZ2026 · 5 · CME", start: 7120, tick: 0.25, dec: 2, noise: 1.7, spread: 0, axisStep: 5, pathScale: 0.25 },
+        { seed: 30606, symbol: "MNQZ2026 · 5 · CME", start: 30480, tick: 0.25, dec: 2, noise: 13, spread: 0, axisStep: 10, pathScale: 1 },
+        { seed: 9701, symbol: "MBTZ2026 · 5 · CME", start: 97200, tick: 5, dec: 0, noise: 48, spread: 0, axisStep: 50, pathScale: 3.2 },
+        { seed: 7160, symbol: "MESZ2026 · 5 · CME", start: 7120, tick: 0.25, dec: 2, noise: 3.2, spread: 0, axisStep: 5, pathScale: 0.25 },
       ],
     });
 
@@ -1862,7 +1940,9 @@
       start: 28336,
       tick: 0.25,
       dec: 2,
-      noise: 5.5,
+      noise: 11,
+      rMax: 1.4,
+      view: 50,
       side: "sell",
       pills: true,
       stats: true,
@@ -1875,7 +1955,7 @@
       session: [0, 10],
       sessionColor: "rgba(242,54,69,0.10)",
       revealFrom: 16,
-      boxBars: 12,
+      boxBars: 9,
       barMs: 170,
       path: [
         [6, -18],
@@ -1895,37 +1975,43 @@
       ],
     });
 
-    // 03 · S&P 500 en ventas: recreación de TradingView, solo ventas, 1:1
+    // 03 · S&P 500 en ventas: recreación de TradingView, solo ventas, 1:1 con stop fijo y proporciones reales
     tvScene(get(2), {
-      seed: 7310,
-      start: 7148,
+      seed: 7311,
+      start: 7141,
       tick: 0.25,
       dec: 2,
-      noise: 1.7,
+      noise: 3.8,
       side: "sell",
       symbol: "MES1! · 1 · CME",
       script: "QuanTrade · S&P 500 en ventas",
       spread: 1.5,
-      axisStep: 20,
-      session: [10, 80],
-      revealFrom: 36,
-      boxBars: 11,
-      barMs: 140,
+      axisStep: 10,
+      fixedR: 10,
+      pathScale: 1.7,
+      tf: 1,
+      t0: 9 * 60 + 12,
+      dateLabel: "jue 24 Sep '26",
+      view: 84,
+      session: [22, 112],
+      revealFrom: 72,
+      boxBars: 9,
+      barMs: 120,
       path: [
-        [10, 8],
-        [12, 46],
-        [8, -16],
-        [6, 10],
-        [10, -42],
-        [5, 15, "win"],
-        [9, -32],
-        [5, 13, "win"],
-        [8, -24],
-        [6, 14, "loss"],
-        [7, 20],
-        [9, -30],
-        [5, 12, "win"],
-        [10, -28],
+        [14, 6],
+        [16, 26],
+        [10, -8],
+        [8, 9],
+        [18, -30],
+        [4, 4, "win"],
+        [12, -15],
+        [6, 5, "win"],
+        [10, -12],
+        [6, 4, "win"],
+        [8, 11],
+        [12, -22],
+        [5, 6, "win"],
+        [14, -14],
       ],
     });
 
@@ -1986,7 +2072,7 @@
       start: 82.35,
       tick: 0.01,
       dec: 2,
-      noise: 0.045,
+      noise: 0.08,
       side: "buy",
       signals: true,
       dottedMA: 55,
@@ -2019,32 +2105,51 @@
       ],
     });
 
-    // 06 · Libra: caja de la sesión de Asia y ruptura en Londres
+    // 06 · Libra: como el indicador real (GBPUSD 5 min, banda clara que sigue el precio y etiquetas BUY / SELL)
     tvScene(get(5), {
-      seed: 12745,
-      start: 1.2731,
+      seed: 13384,
+      start: 1.3331,
       tick: 0.00001,
       dec: 5,
-      noise: 0.00011,
+      noise: 0.00042,
       side: "buy",
-      symbol: "GBPUSD · 1 · FX",
+      tags: true,
+      band: true,
+      grayBg: true,
+      replay: true,
+      noFlag: true,
+      solidButtons: true,
+      qty: "1K",
+      indCount: 5,
+      view: 110,
+      symbol: "Libra esterlina/Dólar estadounidense · 5 · FXCM",
       script: "QuanTrade · Libra",
-      spread: 0.00012,
+      spread: 0,
       axisStep: 0.0005,
-      session: [0, 0],
-      revealFrom: 24,
-      boxBars: 11,
-      barMs: 140,
+      tf: 5,
+      t0: 60,
+      dateLabel: "mié 28 Oct '26",
+      dates: ["mié 28 Oct '26", "jue 29 Oct '26", "vie 30 Oct '26"],
+      revealFrom: 96,
+      barMs: 85,
       path: [
-        [8, -0.0008],
-        [16, 0.0002, "", "asia"],
-        [4, 0.0016, "b:win", "london"],
-        [12, 0.0018],
-        [8, -0.0006],
-        [16, -0.0002, "", "asia"],
-        [4, -0.0017, "s:win", "london"],
-        [12, -0.0014],
-        [10, 0.0003],
+        [16, 0.001],
+        [8, 0.0012, "s:win"],
+        [14, -0.002],
+        [10, -0.0006],
+        [20, 0.005],
+        [12, -0.0008],
+        [10, 0.002],
+        [8, -0.0016, "b:win"],
+        [16, 0.003],
+        [10, 0.0014],
+        [8, -0.004],
+        [6, -0.001, "b:win"],
+        [6, 0.0018, "s:win"],
+        [14, -0.0012],
+        [10, 0.0006],
+        [8, -0.001, "b:win"],
+        [8, 0.0006],
       ],
     });
   }
